@@ -11,6 +11,7 @@ on:
       - 'src/**'
       - 'index.html'
       - 'build.mjs'
+      - 'test/**'
       - '.github/workflows/android.yml'
   workflow_dispatch:
 
@@ -33,6 +34,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+
+      - name: Kiểm tra phần tính tiền
+        run: node --test test/*.test.mjs
 
       - name: Đóng gói bản web (index.html)
         run: node build.mjs

@@ -165,7 +165,7 @@ button.li:active{background:var(--surface2)}
 .fld .fl{font-size:13px;font-weight:600;color:var(--muted)}
 .fld .req{color:var(--bad)}
 .fi{position:relative;display:flex;align-items:center}
-input[type=text],input[type=password],input[type=number],input[type=date],input[type=tel],select,textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:0 12px;font-size:16px}
+input[type=text],input[type=password],input[type=number],input[type=date],input[type=month],input[type=tel],select,textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:0 12px;font-size:16px}
 textarea{padding:10px 12px;min-height:80px;resize:vertical}
 input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px var(--accent-soft)}
 input.bad{border-color:var(--bad);box-shadow:0 0 0 3px var(--bad-soft)}
@@ -293,10 +293,29 @@ ol.steps .btn{margin-top:6px}
 .banner.wide>.grow{flex:1 1 200px}
 .banner.wide>.btns{flex-basis:100%;justify-content:flex-end}
 .banner.wide>.btns .btn{flex:0 1 auto}
+/* các lần thu tiền trong hóa đơn */
+.pays{display:flex;flex-direction:column}
+.pay{display:flex;align-items:center;gap:6px;padding:8px 0;border-top:1px dashed var(--line)}
+.pay:first-child{border-top:0;padding-top:0}
+.pay .grow b{display:block;font-weight:600}
+.pay .grow>span{display:block;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.msgbox{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.5;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;max-height:190px;overflow-y:auto}
+/* màn khóa mã PIN */
+.lock{position:fixed;inset:0;z-index:80;background:var(--bg);display:grid;place-items:center;padding:env(safe-area-inset-top,0px) 16px env(safe-area-inset-bottom,0px);overflow-y:auto}
+.lock-in{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;padding:20px 0}
+.lock .dots{display:flex;gap:14px;height:16px}
+.lock .dots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--muted)}
+.lock .dots i.on{background:var(--accent);border-color:var(--accent)}
+.lock-msg{min-height:20px;font-size:13px;color:var(--bad)}
+.pad{display:grid;grid-template-columns:repeat(3,76px);gap:12px}
+.pad button{height:64px;border-radius:16px;border:1px solid var(--line);background:var(--surface);font-size:24px;font-weight:600;display:grid;place-items:center}
+.pad button:active{background:var(--surface2)}
+.pad button:disabled{opacity:.4}
 </style>
 
 <div id="app"></div>
 <div id="sheets"></div>
+<div id="lock" class="lock" hidden></div>
 <div id="toast" class="toast" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
@@ -306,7 +325,7 @@ ol.steps .btn{margin-top:6px}
 const URLS={three:'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',xlsx:'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',zip:'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'};
 const BANKS=[['970436','Vietcombank'],['970415','VietinBank'],['970418','BIDV'],['970405','Agribank'],['970407','Techcombank'],['970422','MB Bank'],['970416','ACB'],['970432','VPBank'],['970423','TPBank'],['970403','Sacombank'],['970441','VIB'],['970443','SHB'],['970437','HDBank'],['970448','OCB'],['970426','MSB'],['970440','SeABank'],['970431','Eximbank'],['970449','LPBank'],['970428','Nam A Bank'],['970409','Bac A Bank'],['970425','ABBANK'],['970419','NCB'],['970412','PVcomBank'],['970452','KienlongBank'],['970454','Viet Capital Bank'],['970433','VietBank'],['970438','BaoViet Bank'],['970400','Saigonbank']];
 const DEFAULT_LAYOUT={W:3.5,L:6.0,H:4.2,door:'right',win:{on:true,wall:'front'},ac:{on:false,wall:'right',level:'down',hp:1.5},loft:{on:true,h:2.4,depth:2.8,t:0.1,win:{on:true,wall:'back'}},wc:{on:true,w:1.4,d:1.6,corner:'back-right',doorDir:'long'},stair:{on:true,side:'left',w:0.7,tread:0.22,rail:true},kitchen:{on:true,len:1.6,dep:0.6,h:0.85,wall:'back',off:null}};
-const DEFAULT_PRICES={elec:3800,waterMode:'m3',well:0,city:18000,waterPerson:100000,trash:30000,trashMode:'room',wifi:100000,extras:[]};
+const DEFAULT_PRICES={elec:2472,elecMode:'b2',waterMode:'m3',well:0,city:18000,waterPerson:100000,trash:30000,trashMode:'room',wifi:100000,extras:[]};
 const STATUS={missing:['Chưa chốt số',''],due:['Chưa thu','warn'],partial:['Thu một phần','warn'],paid:['Đã thu','ok'],carried:['Chuyển kỳ sau','']};
 
 /* =========================== utils =========================== */
@@ -462,7 +481,7 @@ function makeRow(p,room,month){
   const last=(a,b)=>prev?(prev[b]!=null?prev[b]:prev[a]):null;
   const r={roomId:room.id,roomNo:room.no,tenantId:t.id,tenantName:t.name,people:t.people||1,rent:room.rent||0,noWifi:!!room.noWifi,
     e0:last('e0','e1')??(t.e0||0),e1:null,w0:last('w0','w1')??(t.w0||0),w1:null,c0:last('c0','c1')??(t.c0||0),c1:null,
-    prices:clone(p.prices),adjust:[],paid:0,paidAt:null,note:'',calcAt:todayISO(),prorate:null};
+    prices:rowPrices(p,room,month),adjust:[],paid:0,paidAt:null,note:'',calcAt:todayISO(),prorate:null};
   r.prorate=prorateOf(p,t,month);
   return[key,r];
 }
@@ -474,13 +493,51 @@ function createRows(pid,month){
   let n=0;for(const room of missingRooms(p,month)){const [key,r]=makeRow(p,room,month);S.bills[k].rooms[key]=r;n++}
   persist('b',k);return n;
 }
+/* =========================== giá điện cho người thuê trọ =========================== */
+// Biểu giá bán lẻ điện sinh hoạt, CHƯA gồm thuế GTGT. Mỗi bậc: [đến kWh, đ/kWh], tính cho MỘT định mức (một hộ) mỗi tháng.
+// Khi Nhà nước đổi giá: thêm một mục mới lên đầu danh sách. Chủ trọ cũng tự sửa được trong Bảng giá › Biểu giá điện.
+const ELEC_TARIFFS=[
+ {from:'2026-11',vat:8,doc:'Quyết định 2892/QĐ-BCT, từ 01/11/2026',tiers:[[100,1901],[200,2289],[400,2894],[700,3456],[null,3844]]},
+ {from:'2025-05',vat:8,doc:'Quyết định 1279/QĐ-BCT, từ 10/05/2025',tiers:[[50,1984],[100,2050],[200,2380],[300,2998],[400,3350],[null,3460]]}
+];
+function elecTariff(month){
+  const u=S.settings.elecTariff;const all=u&&Array.isArray(u.tiers)?[u,...ELEC_TARIFFS]:ELEC_TARIFFS;
+  let best=null;for(const t of all)if(month>=t.from&&(!best||t.from>best.from))best=t;return best||ELEC_TARIFFS[ELEC_TARIFFS.length-1];
+}
+// Giá bậc 101–200 kWh gồm thuế GTGT. Thông tư 60/2025/TT-BCT gọi đây là bậc 2: áp cho toàn bộ số điện của người thuê trọ
+// khi hợp đồng dưới 12 tháng mà chủ nhà không kê khai đủ số người. Làm tròn xuống để không vượt mức.
+function elecB2(t){const x=t.tiers.find(([up])=>up==null||up>=150);return Math.floor(x[1]*(1+(t.vat||0)/100)+1e-6)}
+// Bậc thang theo số người: 4 người tính một định mức, 1 người là 1/4 định mức.
+function elecTier(u,people,t){
+  const q=Math.max(1,people||1)/4;let left=Math.max(0,u),prev=0,sum=0;const parts=[];
+  for(const [up,price] of t.tiers){const w=up==null?Infinity:(up-prev)*q;const k=Math.min(left,w);if(k>0){sum+=k*price;parts.push([Math.round(k*100)/100,price])}left-=k;if(up!=null)prev=up;if(left<=1e-9)break}
+  return{amount:Math.round(sum*(1+(t.vat||0)/100)),q,parts};
+}
+// Đơn giá chụp vào hóa đơn: giá của khu, biểu giá điện đúng tháng, hoặc giá điện riêng của phòng kinh doanh (kiot).
+function rowPrices(p,room,month){
+  const pr=clone(p.prices);delete pr.tariff;
+  if(room&&room.biz){pr.elecMode='flat';pr.elec=room.elec||pr.elec||0;pr.biz=true;return pr}
+  if(pr.elecMode==='b2'||pr.elecMode==='tier'){pr.tariff=clone(elecTariff(month));pr.elec=elecB2(pr.tariff)}
+  return pr;
+}
+function elecPriceText(pr,month){if(pr.elecMode==='tier')return'bậc thang theo số người';if(pr.elecMode==='b2')return`${num(elecB2(pr.tariff||elecTariff(month||curMonth())))}đ (bậc 2)`;return num(pr.elec)+'đ'}
+// Các dấu hiệu thu tiền điện vượt mức trong một tháng.
+function elecCheck(pid,month){
+  const cap=elecB2(elecTariff(month));const rows=[];
+  for(const [key,r] of rowsSorted(pid,month)){const pr=r.prices||{};if(pr.biz||pr.elecMode==='b2'||pr.elecMode==='tier')continue;if((pr.elec||0)>cap)rows.push({key,r,price:pr.elec})}
+  return{cap,rows};
+}
+function propElecOver(p){const pr=p.prices;if(pr.elecMode==='b2'||pr.elecMode==='tier')return null;const cap=elecB2(elecTariff(curMonth()));return(pr.elec||0)>cap&&p.rooms.some(r=>!r.biz)?{cap,price:pr.elec}:null}
+
 function calcCore(r,carry){
   const pr=r.prices||DEFAULT_PRICES;const items=[];const missing=[];const ppl=r.people||1;
   let rent=r.rent||0,rd='';if(r.prorate){rent=Math.round((r.rent||0)*r.prorate.days/r.prorate.dim/1000)*1000;rd=`Ở ${r.prorate.days}/${r.prorate.dim} ngày`}
   items.push({k:'rent',label:'Tiền phòng',amount:rent,detail:rd});
   const meter=(k,a,b,label,price,unit)=>{if(r[b]==null){missing.push(label.toLowerCase());items.push({k,label,amount:0,miss:true,detail:`Chỉ số cũ ${num(r[a])} · chưa nhập số mới`});return}
     const u=Math.round((r[b]-r[a])*100)/100;items.push({k,label,amount:Math.max(0,u)*price,units:u,detail:`${num(r[a])} → ${num(r[b])} = ${num(u)} ${unit} × ${num(price)}`})};
-  meter('elec','e0','e1','Tiền điện',pr.elec||0,'kWh');
+  if(pr.elecMode==='tier'&&pr.tariff&&r.e1!=null){const u=Math.round((r.e1-r.e0)*100)/100;const x=elecTier(u,ppl,pr.tariff);
+    items.push({k:'elec',label:'Tiền điện',amount:x.amount,units:u,parts:x.parts,detail:`${num(r.e0)} → ${num(r.e1)} = ${num(u)} kWh · bậc thang, ${ppl} người (${f2(x.q)} định mức), gồm thuế GTGT ${f2(pr.tariff.vat||0)}%`})}
+  else meter('elec','e0','e1','Tiền điện',pr.elec||0,'kWh');
   if(pr.waterMode==='person'){if(pr.waterPerson)items.push({k:'water',label:'Tiền nước',amount:ppl*pr.waterPerson,detail:`${ppl} người × ${num(pr.waterPerson)}`})}
   else{if(pr.well>0)meter('well','w0','w1','Nước giếng',pr.well,'m³');if(pr.city>0)meter('city','c0','c1','Nước máy',pr.city,'m³')}
   if(pr.trash>0)items.push({k:'trash',label:'Tiền rác',amount:pr.trashMode==='person'?pr.trash*ppl:pr.trash,detail:pr.trashMode==='person'?`${ppl} người × ${num(pr.trash)}`:''});
@@ -516,13 +573,13 @@ function tenantDebt(p,room){
 function endDays(t){return t&&t.endDate?daysBetween(todayISO(),t.endDate):null}
 function recalcRow(pid,month,key){
   const p=S.props[pid];const r=rowOf(pid,month,key);if(!r)return;const room=p.rooms.find(x=>x.id===r.roomId);
-  r.prices=clone(p.prices);
+  r.prices=rowPrices(p,room,month);
   if(room){r.rent=room.rent||0;r.noWifi=!!room.noWifi;if(room.tenant&&room.tenant.id===r.tenantId){r.people=room.tenant.people||1;r.tenantName=room.tenant.name;r.prorate=prorateOf(p,room.tenant,month)}}
   r.calcAt=todayISO();
 }
 function previewRecalc(pid,month,key){
   const p=S.props[pid];const r=clone(rowOf(pid,month,key));const room=p.rooms.find(x=>x.id===r.roomId);
-  r.prices=clone(p.prices);if(room){r.rent=room.rent||0;r.noWifi=!!room.noWifi;if(room.tenant&&room.tenant.id===r.tenantId){r.people=room.tenant.people||1;r.prorate=prorateOf(p,room.tenant,month)}}
+  r.prices=rowPrices(p,room,month);if(room){r.rent=room.rent||0;r.noWifi=!!room.noWifi;if(room.tenant&&room.tenant.id===r.tenantId){r.people=room.tenant.people||1;r.prorate=prorateOf(p,room.tenant,month)}}
   return calcCore(r,carryFor(pid,month,key));
 }
 
@@ -665,7 +722,7 @@ function acSpot(l){
 function makeDemo(){
   const today=todayISO(),cm=curMonth(),pm=addMonth(cm,-1);
   const A=newProp('Nhà trọ Hoa Sứ','Hẻm 18 đường số 7, P. An Lạc, Q. Bình Tân, TP.HCM');A.demo=true;
-  Object.assign(A.prices,{elec:3800,well:5000,city:18000,trash:30000,wifi:100000});
+  Object.assign(A.prices,{well:5000,city:18000,trash:30000,wifi:100000});
   A.bank={bin:'970436',acct:'0123456789',holder:'NGUYEN VAN A'};A.invoiceNote='Cảm ơn anh chị đã thanh toán đúng hạn.';A.owner={name:'Nguyễn Văn A',phone:'0901 234 567',cccd:'',address:'Hẻm 18 đường số 7, P. An Lạc, TP.HCM'};A.equipment='1 quạt trần, 2 bóng đèn LED, 1 vòi sen, 1 bồn cầu, 1 kệ bếp';A.readDay=1;
   A.rooms=[[101,1,2500000],[102,1,2500000],[103,1,2500000],[104,1,2700000],[201,2,2300000],[202,2,2300000],[203,2,2300000],[204,2,2400000]].map(([n,f,r])=>newRoom(n,f,r));
   A.rooms[3].layout=Object.assign(clone(DEFAULT_LAYOUT),{W:4.0,L:6.5});A.rooms[3].layout.ac={on:true,wall:'right',level:'down',hp:2};A.rooms[0].ac={on:true,wall:'right',level:'down',hp:2};A.rooms[1].ac={on:true,wall:'back',level:'loft',hp:1.5};
@@ -676,6 +733,7 @@ function makeDemo(){
   T(4,'Phạm Quốc Bảo',2,'2026-01-05',455,1,60,addDays(today,22),'0977 404 112',2300000);
   T(5,'Võ Thị Lan',1,'2025-11-01',3002,6,512,'','0909 880 316',2300000);
   T(6,'Đặng Hoàng Nam',2,'2026-06-01',1500,3,200,'2027-06-01','0868 211 905',2300000);
+  for(const i of [0,1,4,5])A.rooms[i].tenant.res={lt:A.rooms[i].tenant.moveIn,tt:addDays(A.rooms[i].tenant.moveIn,7),end:i===4?addDays(today,20):''};A.rooms[0].tenant.members[0].res={lt:'2025-08-01',tt:'2025-08-08',end:''};A.rooms[3].tenant.res={lt:'2026-09-15',tt:'',end:''};
   A.rooms[2].history=[{id:uid6(),name:'Huỳnh Thanh Tâm',people:1,moveIn:'2025-04-01',moveOut:addMonth(pm,-1)+'-28',e0:640,deposit:2500000}];
   const prevR={0:[1320,1418,10,12,268,281],1:[1010,1072,5,6,121,127],3:[2310,2455,0,2,340,355],4:[702,790,4,6,96,104],5:[4230,4301,18,19,701,707],6:[1880,1985,9,11,248,259]};
   const curR={0:[1418,1509,12,14,281,293],1:[1072,1140,6,8,127,132],5:[4301,4322,19,21,707,712]};
@@ -684,7 +742,7 @@ function makeDemo(){
   bp.ledger={elecKwh:640,elecCost:1760000,waterM3:70,waterCost:1150000,expenses:[{id:uid6(),name:'Thay bóng đèn hành lang',amount:120000,cat:'Sửa chữa'},{id:uid6(),name:'Internet cáp quang',amount:330000,cat:'Internet'}]};
   const bills={[billKey(A.id,pm)]:bp,[billKey(A.id,cm)]:bc};
   const B=newProp('Khu trọ Bình An','Tổ 5, KP. Tân Hòa, TP. Dĩ An, Bình Dương');B.demo=true;B.createdAt=new Date(Date.now()+1000).toISOString();
-  Object.assign(B.prices,{elec:3500,waterMode:'person',waterPerson:100000,trash:20000,wifi:0,city:0});
+  Object.assign(B.prices,{elecMode:'tier',waterMode:'person',waterPerson:100000,trash:20000,wifi:0,city:0});
   B.owner={name:'Trần Thị B',phone:'0912 345 678',cccd:'',address:'Dĩ An, Bình Dương'};B.layout={W:3.2,L:4.8,H:3.6,door:'center',window:true,ac:{on:false,wall:'left',level:'loft',hp:1},loft:{on:true,h:2.3,depth:2.0,t:0.1},wc:{on:true,w:1.1,d:1.3,corner:'front-right',doorDir:'side'},stair:{on:true,side:'left',w:0.6,tread:0.22,rail:false},kitchen:{on:true,len:1.4,dep:0.55,h:0.85,wall:'back',off:null},windowLow:true};
   B.rooms=[1,2,3,4,5,6].map(n=>newRoom(n,1,1600000));
   B.rooms[0].tenant={id:uid6(),name:'Lý Văn Phước',phone:'0345 220 118',cccd:'',moveIn:'2026-05-02',people:2,e0:310,w0:0,c0:0,deposit:1600000,endDate:addDays(today,-3),note:'Hẹn trả phòng, chưa dọn đi'};
@@ -696,10 +754,10 @@ function makeDemo(){
 function finalizeDemo(d){
   // create current month rows and fill readings, then settle payments for the demo
   const {pid,cm,curR}=d._cur;const A=S.props[pid];
-  for(const [key,r] of Object.entries(getBill(pid,addMonth(cm,-1)).rooms)){touch();const c=rowCalc(pid,addMonth(cm,-1),key,true);r.paid=r._pay==='full'?c.total:r._pay;r.paidAt=addMonth(cm,-1)+'-05';delete r._pay}
+  for(const [key,r] of Object.entries(getBill(pid,addMonth(cm,-1)).rooms)){touch();const c=rowCalc(pid,addMonth(cm,-1),key,true);setPays(r,[{id:uid6(),at:todayISO().slice(0,7)+'-01',amount:r._pay==='full'?c.total:r._pay,method:r._pay==='full'?'bank':'cash',note:''}]);delete r._pay}
   createRows(pid,cm);
   for(const [i,v] of Object.entries(curR)){const room=A.rooms[i];const r=rowOf(pid,cm,room.id+':'+room.tenant.id);Object.assign(r,{e0:v[0],e1:v[1],w0:v[2],w1:v[3],c0:v[4],c1:v[5]})}
-  touch();const lan=A.rooms[5];const k=lan.id+':'+lan.tenant.id;const c=rowCalc(pid,cm,k);rowOf(pid,cm,k).paid=c.total;rowOf(pid,cm,k).paidAt=todayISO();touch();
+  touch();const lan=A.rooms[5];const k=lan.id+':'+lan.tenant.id;const c=rowCalc(pid,cm,k);setPays(rowOf(pid,cm,k),[{id:uid6(),at:todayISO(),amount:c.total,method:'bank',note:''}]);touch();
 }
 function loadDemoInto(){
   const d=makeDemo();Object.assign(S.props,d.props);Object.assign(S.bills,d.bills);S.settings.activePid=d.settings.activePid;touch();finalizeDemo(d);
@@ -795,7 +853,7 @@ function tabHome(p){
   <div class="card hero" style="margin-top:14px">
     <div class="row"><b class="grow">${occ}/${p.rooms.length} phòng đang thuê</b><span class="muted small">${p.rooms.length-occ} trống</span></div>
     <div class="occ">${occBar||'<span></span>'}</div>
-  </div>${homeExtras(p)}
+  </div>${homeTodo(p)}${homeExtras(p)}
   <div class="sec-h"><h3>${monthLabel(m)}</h3><span class="spacer"></span><button class="btn sm soft" data-act="goBills" data-m="${m}">Mở hóa đơn ${ic('chev',16)}</button></div>
   <div class="card">
     <div class="kpis"><div class="kpi"><small>Phải thu</small><b>${shortMoney(sum.due)}</b></div><div class="kpi"><small>Đã thu</small><b class="ok">${shortMoney(sum.paid)}</b></div><div class="kpi"><small>Còn lại</small><b class="${sum.remain?'bad':''}">${shortMoney(sum.remain)}</b></div></div>
@@ -804,7 +862,7 @@ function tabHome(p){
   </div>
   <div class="sec-h"><h3>Sắp trả phòng</h3><span class="spacer"></span><span class="muted small">trong ${ad} ngày</span></div>
   ${ending.length?`<div class="list">${ending.map(r=>`<button class="li" data-act="openRoom" data-rid="${r.id}"><span class="plate">${esc(r.no)}</span><span class="grow"><b>${esc(r.tenant.name)}</b><span>Hạn trả: ${dmy(r.tenant.endDate)}</span></span>${endChip(r.tenant)}</button>`).join('')}</div>`:`<p class="muted small">Không có phòng nào hết hạn trong ${ad} ngày tới.</p>`}
-  <div class="sec-h"><h3>Chưa thu tiền</h3></div>
+  <div class="sec-h"><h3>Chưa thu tiền</h3><span class="spacer"></span>${debts.length&&owing(p.id,m).length?`<button class="btn sm soft" data-act="openCollect" data-m="${m}">Gửi, nhắc nợ ${ic('chev',16)}</button>`:debts.length&&owing(p.id,addMonth(m,-1)).length?`<button class="btn sm soft" data-act="openCollect" data-m="${addMonth(m,-1)}">Gửi, nhắc nợ ${ic('chev',16)}</button>`:''}</div>
   ${debts.length?`<div class="list">${debts.map(({r,d})=>`<button class="li" data-act="openRoom" data-rid="${r.id}"><span class="plate">${esc(r.no)}</span><span class="grow"><b>${esc(r.tenant.name)}</b><span>${esc(r.tenant.phone||'')}</span></span><b class="tnum" style="color:var(--bad)">${money(d)}</b></button>`).join('')}</div>`:`<p class="muted small">Tất cả phòng đã thanh toán.</p>`}
   ${others.length?`<div class="sec-h"><h3>Khu trọ khác</h3></div><div class="list">${others.map(o=>{const s=monthSum(o.id,m);const oc=o.rooms.filter(r=>r.tenant).length;return`<button class="li" data-act="switchProp" data-pid="${o.id}"><span class="grow"><b>${esc(o.name)}</b><span>${oc}/${o.rooms.length} phòng thuê${s.remain?` · còn thu ${money(s.remain)}`:''}</span></span>${alertCount(o)?`<span class="chip warn">${alertCount(o)} sắp trả</span>`:''}<span class="chev">${ic('chev',18)}</span></button>`}).join('')}</div>`:''}`;
 }
@@ -833,7 +891,7 @@ function tabBills(p){
   h+=`<div id="msum">${monthSumHTML(p.id,m)}</div>`;
   if(miss.length)h+=`<div class="card" style="margin-top:12px;display:flex;gap:12px;align-items:center"><span class="grow small">${has?`${miss.length} phòng đang thuê chưa có trong kỳ này.`:`Chưa có hóa đơn ${monthLabel(m).toLowerCase()}. Tạo kỳ thu để chốt số điện nước cho ${miss.length} phòng đang thuê.`}</span><button class="btn pri sm" data-act="createRows">${has?'Thêm vào kỳ':'Tạo hóa đơn'}</button></div>`;
   if(rows.length){
-    h+=`<div class="btns" style="margin:12px 0"><button class="btn sm pri" data-act="openRun">${ic('camera',16)}Chốt số bằng ảnh</button><button class="btn sm" data-act="openRecalc">${ic('refresh',16)}Tính lại</button><button class="btn sm" data-act="excel">${ic('grid',16)}Excel tiền điện</button><button class="btn sm" data-act="zipImgs">${ic('img',16)}Ảnh tất cả</button></div>`;
+    h+=`<div class="btns" style="margin:12px 0"><button class="btn sm pri" data-act="openRun">${ic('camera',16)}Chốt số bằng ảnh</button><button class="btn sm pri" data-act="openCollect">${ic('msg',16)}Gửi hóa đơn, nhắc nợ</button><button class="btn sm" data-act="openRecalc">${ic('refresh',16)}Tính lại</button><button class="btn sm" data-act="excel">${ic('grid',16)}Excel tiền điện</button><button class="btn sm" data-act="zipImgs">${ic('img',16)}Ảnh tất cả</button></div>`;
     h+=`<div class="stack">${rows.map(([key,r])=>billCard(p,m,key,r)).join('')}</div>`;
   }else if(!miss.length)h+=`<p class="muted" style="text-align:center;padding:30px 0">Không có phòng nào đang thuê trong ${monthLabel(m).toLowerCase()}.</p>`;
   return h;
@@ -868,11 +926,16 @@ function tabSettings(p){
   const li=(act,icn,title,sub,extra='')=>`<button class="li" data-act="${act}" ${extra}><span class="mi e" style="background:var(--accent-soft);color:var(--accent);width:32px;height:32px;border-radius:9px">${ic(icn,18)}</span><span class="grow"><b>${title}</b><span>${sub}</span></span><span class="chev">${ic('chev',18)}</span></button>`;
   return`<div class="sec-h" style="margin-top:4px"><h3>${esc(p.name)}</h3></div><div class="list">
    ${li('editProp','building','Thông tin khu trọ & chủ trọ',esc(p.address||'Tên, địa chỉ, chủ trọ, hạn thanh toán'))}
-   ${li('openPrices','tag','Bảng giá dịch vụ',`Điện ${num(pr.elec)}đ · ${pr.waterMode==='person'?`nước ${num(pr.waterPerson)}đ/người`:`nước máy ${num(pr.city)}đ${pr.well?` · giếng ${num(pr.well)}đ`:''}`}`)}
+   ${li('openPrices','tag','Bảng giá dịch vụ',`Điện ${elecPriceText(pr)} · ${pr.waterMode==='person'?`nước ${num(pr.waterPerson)}đ/người`:`nước máy ${num(pr.city)}đ${pr.well?` · giếng ${num(pr.well)}đ`:''}`}`)}
    ${li('openDesigns','cube','Thiết kế phòng 3D',`Mẫu chung ${f2(p.layout.W)} × ${f2(p.layout.L)} m${p.designs.length?` · thêm ${p.designs.length} thiết kế`:''}`)}
    ${li('openSite','building','Sơ đồ dãy trọ 3D',p.site.mode==='two'?`Hai dãy, hành lang ${f2(p.site.cw)} m`:`Một dãy, lối đi ${f2(p.site.cw)} m`)}
    ${li('openBank','bank','Tài khoản nhận tiền',bank&&p.bank.acct?`${bank[1]} · ${esc(p.bank.acct)}`:'Thêm để in mã QR chuyển khoản lên hóa đơn')}
    ${li('openRemind','bell','Nhắc trên điện thoại','Ngày chốt số, hạn thu tiền, hết hạn hợp đồng')}
+  </div>
+  <div class="sec-h"><h3>Thuế và khai báo</h3></div>
+  <div class="list">
+   ${li('openTax','receipt','Sổ doanh thu và thuế',`Doanh thu năm ${todayISO().slice(0,4)}: ${money(yearRevenue(todayISO().slice(0,4)).core)}`)}
+   ${li('openResidence','user','Lưu trú, tạm trú',resTodo(p)?`${resTodo(p)} người cần khai báo hoặc cập nhật`:'Mọi người đã đăng ký')}
   </div>
   <div class="sec-h"><h3>Cảnh báo</h3></div>
   <div class="card"><label class="fld"><span class="fl">Báo trước ngày trả phòng</span><span class="fi"><input type="number" inputmode="numeric" id="set-alert" data-in="alertDays" value="${S.settings.alertDays||30}" min="1"><span class="sfx">ngày</span></span><span class="hint">Phòng có hạn trả trong khoảng này sẽ hiện ở Tổng quan và được tô màu cam.</span></label></div>
@@ -880,6 +943,7 @@ function tabSettings(p){
   <div class="list">
    ${li('openReadSet','camera','Đọc số trên ảnh',readEngine()?'Tự đọc: '+ENGINE_NAME[readEngine()]:'Đang tắt, nhập số bằng tay')}
    ${androidVersion()?li('checkUpdate','refresh','Kiểm tra cập nhật',`App Android bản ${esc(androidVersion())} · tự kiểm tra mỗi ngày`):''}
+   ${lockOK()?li('openLock','key','Khóa app bằng mã PIN',lockCfg()?`Đang bật · ${(LOCK_DELAYS.find(x=>x[0]===lockCfg().delay)||LOCK_DELAYS[1])[1].toLowerCase()}`:'Đang tắt · che CCCD, số điện thoại người thuê'):''}
    ${mode==='local'?li('openDrive','upload','Sao lưu Google Drive',driveStatusText()):''}
    ${li('backup','save','Sao lưu ra tệp',`Tệp .json chứa toàn bộ khu trọ và hóa đơn`)}
    ${li('backupZip','img','Sao lưu kèm ảnh đồng hồ',`Tệp .zip gồm dữ liệu và ảnh đồng hồ lưu trên máy này`)}
@@ -920,7 +984,7 @@ const SHEETS={
    <div class="group"><h4>${ic('door',18)}Phòng</h4><div class="fgrid">${fld('Số tầng','floors',d.floors,{type:'number',mode:'numeric'})}${fld('Phòng mỗi tầng','perFloor',d.perFloor,{type:'number',mode:'numeric'})}
    ${sel('Cách đánh số','numbering',d.numbering,[['floor','Theo tầng: 101, 102, 201…'],['seq','Liên tiếp: 1, 2, 3…']],{full:1})}${fld('Giá thuê mỗi phòng','rent',d.rent,{type:'number',mode:'numeric',sfx:'đ',full:1,hint:d.rent?money(d.rent)+' / tháng':''})}</div>
    <p class="hint">Sẽ tạo ${Math.max(0,(d.floors||0)*(d.perFloor||0))} phòng: ${previewNos(d).join(', ')}${(d.floors||0)*(d.perFloor||0)>6?'…':''}</p></div>
-   <div class="group"><h4>${ic('tag',18)}Giá dịch vụ chính</h4><div class="fgrid">${fld('Giá điện','elec',d.elec,{type:'number',sfx:'đ/kWh'})}${fld('Nước máy','city',d.city,{type:'number',sfx:'đ/m³',hint:'Để 0 nếu không dùng'})}${fld('Nước giếng','well',d.well,{type:'number',sfx:'đ/m³',hint:'Để 0 nếu không dùng'})}${fld('Rác','trash',d.trash,{type:'number',sfx:'đ'})}${fld('Wifi mỗi phòng','wifi',d.wifi,{type:'number',sfx:'đ'})}</div><p class="hint">Có thể đổi chi tiết trong Thiết lập · Bảng giá dịch vụ.</p></div>`,
+   <div class="group"><h4>${ic('tag',18)}Giá dịch vụ chính</h4><div class="fgrid">${fld('Nước máy','city',d.city,{type:'number',sfx:'đ/m³',hint:'Để 0 nếu không dùng'})}${fld('Nước giếng','well',d.well,{type:'number',sfx:'đ/m³',hint:'Để 0 nếu không dùng'})}${fld('Rác','trash',d.trash,{type:'number',sfx:'đ'})}${fld('Wifi mỗi phòng','wifi',d.wifi,{type:'number',sfx:'đ'})}</div><p class="hint">Tiền điện tính theo giá bậc 2 của Nhà nước, hiện ${num(elecB2(elecTariff(curMonth())))} đ/kWh gồm thuế. Đổi cách tính trong Thiết lập · Bảng giá dịch vụ.</p></div>`,
    foot:`<button class="btn" data-act="back">Hủy</button><button class="btn pri" data-act="saveProp">Tạo và thiết lập mẫu phòng</button>`};
   return{title:'Thông tin khu trọ',body:`<div class="fgrid">${fld('Tên khu trọ','name',d.name,{req:1,full:1})}${fld('Địa chỉ','address',d.address,{full:1})}
    ${fld('Hạn thanh toán','dueDay',d.dueDay,{type:'number',mode:'numeric',sfx:'hằng tháng',hint:'Ngày trong tháng kế tiếp, in trên hóa đơn'})}${fld('Ngày chốt số điện nước','readDay',d.readDay,{type:'number',mode:'numeric',sfx:'hằng tháng',hint:'Dùng để nhắc trên điện thoại'})}</div>
@@ -937,7 +1001,7 @@ const SHEETS={
   foot:`<button class="btn" data-act="back">Hủy</button><button class="btn pri" data-act="saveBank">Lưu</button>`};
  },
  prices(sh){const d=sh.draft;
-  return{title:'Bảng giá dịch vụ',body:`<div class="group"><h4><span class="mi e">${ic('bolt',14)}</span>Điện</h4><div class="fgrid">${fld('Giá điện','elec',d.elec,{type:'number',sfx:'đ/kWh',full:1})}</div></div>
+  return{title:'Bảng giá dịch vụ',body:`${elecPricesHTML(d)}
   <div class="group"><h4><span class="mi w">${ic('drop',14)}</span>Nước</h4>${seg('waterMode',d.waterMode,[['m3','Theo đồng hồ (m³)'],['person','Theo đầu người']])}
    <div class="fgrid">${d.waterMode==='person'?fld('Mỗi người / tháng','waterPerson',d.waterPerson,{type:'number',sfx:'đ',full:1}):fld('Nước máy','city',d.city,{type:'number',sfx:'đ/m³',hint:'0 = không dùng'})+fld('Nước giếng','well',d.well,{type:'number',sfx:'đ/m³',hint:'0 = không dùng'})}</div></div>
   <div class="group"><h4>${ic('trash',16)}Rác & Wifi</h4><div class="fgrid">${fld('Tiền rác','trash',d.trash,{type:'number',sfx:'đ'})}${sel('Tính rác theo','trashMode',d.trashMode,[['room','Mỗi phòng'],['person','Mỗi người']])}${fld('Wifi mỗi phòng','wifi',d.wifi,{type:'number',sfx:'đ',full:1,hint:'Phòng không dùng wifi: bật "Không dùng wifi" trong thông tin phòng'})}</div></div>
@@ -950,7 +1014,7 @@ const SHEETS={
   const {pid,month,fromPrices}=sh.params;const p=S.props[pid];const rows=rowsSorted(pid,month);const d=sh.draft;
   const selN=rows.filter(([k])=>d.sel[k]).length;let diff=0;
   const list=rows.map(([k,r])=>{const o=rowCalc(pid,month,k);const n=previewRecalc(pid,month,k);if(d.sel[k]&&o.complete)diff+=n.total-o.total;const ch=Math.round(n.total-o.total);
-   return`<label class="ck"><input type="checkbox" data-act="recalcSel" data-key="${k}" ${d.sel[k]?'checked':''}><span class="plate">${esc(r.roomNo)}</span><span class="grow"><b style="display:block;font-weight:600">${esc(r.tenantName)}</b><span class="small muted">${o.complete?`${money(o.total)} → ${money(n.total)}`:'Chưa chốt số, sẽ áp giá mới khi nhập'}</span></span>${o.complete&&ch?`<span class="chip ${ch>0?'warn':'ok'}">${ch>0?'+':''}${shortMoney(Math.abs(ch))}</span>`:''}</label>`}).join('');
+   return`<label class="ck"><input type="checkbox" data-act="recalcSel" data-key="${k}" ${d.sel[k]?'checked':''}><span class="plate">${esc(r.roomNo)}</span><span class="grow"><b style="display:block;font-weight:600">${esc(r.tenantName)}</b><span class="small muted">${o.complete?`${money(o.total)} → ${money(n.total)}`:'Chưa chốt số, sẽ áp giá mới khi nhập'}</span></span>${o.complete&&ch?`<span class="chip ${ch>0?'warn':'ok'}">${ch>0?'+':'−'}${shortMoney(Math.abs(ch))}</span>`:''}</label>`}).join('');
   return{title:'Tính lại hóa đơn',body:`${fromPrices?`<div class="banner" style="background:var(--ok-soft);color:var(--ok)">${ic('check',18)}<span>Đã lưu bảng giá mới. Chọn phòng cần áp dụng cho ${monthLabel(month).toLowerCase()}.</span></div>`:''}
    <p class="small muted">Tính lại sẽ lấy giá điện, nước, rác, wifi, phí khác hiện tại của khu, giá thuê và số người hiện tại của từng phòng. Chỉ số điện nước đã nhập được giữ nguyên.</p>
    <div class="row"><button class="btn sm" data-act="recalcAll" data-v="1">Chọn tất cả</button><button class="btn sm" data-act="recalcAll" data-v="0">Bỏ chọn</button><span class="spacer"></span><span class="small muted">Chênh lệch: <b class="tnum">${diff>0?'+':''}${money(diff)}</b></span></div>
@@ -986,6 +1050,7 @@ const SHEETS={
   if(t){
    body+=`<div class="card stack"><div class="row"><span class="mi" style="background:var(--accent-soft);color:var(--accent);width:36px;height:36px;border-radius:10px;display:grid;place-items:center">${ic('user',20)}</span><div class="grow"><b style="font-size:17px">${esc(t.name)}</b><p class="small muted">${t.people} người ở</p></div><button class="btn sm" data-act="editTenant">${ic('edit',16)}Sửa</button></div>
     <dl class="kv" style="margin:0">${t.phone?`<dt>Điện thoại</dt><dd><span class="mono">${esc(t.phone)}</span> <button class="btn sm" style="min-height:28px;padding:0 8px" data-act="copy" data-text="${esc(t.phone)}">Chép</button></dd>`:''}${t.cccd?`<dt>CCCD</dt><dd class="mono">${esc(t.cccd)}</dd>`:''}${t.dob?`<dt>Ngày sinh</dt><dd>${dmy(t.dob)}${t.gender?' · '+esc(t.gender):''}</dd>`:''}<dt>Ngày dọn vào</dt><dd>${dmy(t.moveIn)}</dd>${t.members&&t.members.length?`<dt>Ở cùng</dt><dd>${t.members.map(x=>esc(x.name)).join(', ')}</dd>`:''}<dt>Ngày trả dự kiến</dt><dd>${t.endDate?dmy(t.endDate):'Chưa hẹn'}</dd>${t.deposit?`<dt>Tiền cọc</dt><dd>${money(t.deposit)}</dd>`:''}${t.note?`<dt>Ghi chú</dt><dd>${esc(t.note)}</dd>`:''}</dl>
+    ${(()=>{const st=resState(t.res||{});return`<button class="li" style="padding:10px 0;border-top:1px dashed var(--line)" data-act="openRes" data-rid="${room.id}" data-i="-1"><span class="grow"><b>Lưu trú, tạm trú</b></span><span class="chip ${st.cls}">${st.text}</span><span class="chev">${ic('chev',18)}</span></button>`})()}
     <div><p class="fl small muted" style="font-weight:600;margin-bottom:6px">Chỉ số khi dọn vào</p><div class="meters">${odo('Điện','bolt','e',t.e0,'kWh')}${pr.waterMode!=='person'?`${pr.well>0||t.w0?odo('Nước giếng','drop','w',t.w0,'m³'):''}${pr.city>0||t.c0?odo('Nước máy','drop','w',t.c0,'m³'):''}`:''}</div></div>
     <div class="btns"><button class="btn sm" data-act="openDoc" data-kind="contract">${ic('file',16)}Hợp đồng</button><button class="btn sm" data-act="openDoc" data-kind="ct01">${ic('file',16)}Tờ khai tạm trú</button><button class="btn sm" data-act="openDoc" data-kind="handover">${ic('file',16)}Bàn giao</button></div>
     <div class="btns"><button class="btn" data-act="openPortal">${ic('key',18)}Trang người thuê${t.portal?' · đang bật':''}</button><button class="btn" data-act="checkout">${ic('out',18)}Trả phòng</button></div></div>`;
@@ -999,7 +1064,7 @@ const SHEETS={
  },
  roomForm(sh){const d=sh.draft;
   return{title:sh.params.rid?'Sửa phòng':'Thêm phòng',body:`<div class="fgrid">${fld('Số phòng','no',d.no,{req:1})}${fld('Tầng','floor',d.floor,{type:'number',mode:'numeric'})}${fld('Giá thuê','rent',d.rent,{type:'number',mode:'numeric',sfx:'đ',full:1,hint:d.rent?money(d.rent)+' / tháng':''})}</div>
-   <div class="group">${tog('Không dùng wifi','noWifi',d.noWifi,'Hóa đơn phòng này sẽ không tính tiền wifi')}</div>
+   <div class="group">${tog('Không dùng wifi','noWifi',d.noWifi,'Hóa đơn phòng này sẽ không tính tiền wifi')}${tog('Phòng kinh doanh (kiot)','biz',d.biz,'Giá điện riêng, vì điện kinh doanh không tính theo giá sinh hoạt')}${d.biz?fld('Giá điện của phòng này','elec',d.elec,{type:'number',sfx:'đ/kWh',hint:'Theo giá trên hóa đơn điện lực của kiot'}):''}</div>
    <label class="fld"><span class="fl">Ghi chú</span><textarea id="f-note" data-draft="note" data-type="str">${esc(d.note||'')}</textarea></label>`,
    foot:`<button class="btn" data-act="back">Hủy</button><button class="btn pri" data-act="saveRoom">Lưu</button>`};
  },
@@ -1027,37 +1092,52 @@ const SHEETS={
  },
  bill(sh){
   const {pid,month,key}=sh.params;const p=S.props[pid];const r=rowOf(pid,month,key);if(!r)return{title:'Hóa đơn',body:'<p class="muted">Hóa đơn đã bị xóa.</p>'};
-  const c=rowCalc(pid,month,key);const pr=r.prices;const base=p.prices;const diffPrice=JSON.stringify(pr)!==JSON.stringify(base);
+  const c=rowCalc(pid,month,key);const pr=r.prices;const diffPrice=!samePrices(pr,rowPrices(p,p.rooms.find(x=>x.id===r.roomId),month));
   const mi=(f,label,cls,icn,unit)=>`<div class="mrow2"><span class="mi ${cls}">${ic(icn,14)}</span><span class="lab">${label}</span><input type="number" inputmode="decimal" step="any" id="bi-${f}0" data-in="read" data-pid="${pid}" data-m="${month}" data-key="${key}" data-f="${f}0" value="${r[f+'0']??''}" aria-label="${label} số cũ"><span class="arr">→</span><input type="number" inputmode="decimal" step="any" id="bi-${f}1" data-in="read" data-pid="${pid}" data-m="${month}" data-key="${key}" data-f="${f}1" value="${r[f+'1']??''}" placeholder="Số mới" aria-label="${label} số mới">${camBtn(pid,month,key,f,r)}</div>`;
   return{title:`P.${esc(r.roomNo)} · ${monthLabel(month)}`,body:`<div class="row"><div class="grow"><b style="font-size:17px">${esc(r.tenantName)}</b><p class="small muted">Tính ngày ${dmy(r.calcAt)}${r.final?' · hóa đơn trả phòng':''}</p></div><span id="chip-${key}">${statusChip(c)}</span></div>
    <div class="group"><h4>Chỉ số đồng hồ <span class="muted small" style="font-weight:500">cũ → mới</span></h4>${mi('e','Điện','e','bolt')}${pr.waterMode!=='person'&&pr.well>0?mi('w','Giếng','w','drop'):''}${pr.waterMode!=='person'&&pr.city>0?mi('c','Nước máy','w','drop'):''}
     <div class="fgrid">${liveFld('Số người','rpeople',r.people)}${liveFld('Giá thuê','rrent',r.rent,'đ')}</div>${photoThumbs(r.photos,{pid,m:month,key})}</div>
    <div class="card"><div class="items" id="bill-items">${itemsHTML(c)}</div></div>
    <div class="group"><h4>Khoản phát sinh / giảm trừ</h4>${(r.adjust||[]).map((a,i)=>`<div class="adj"><input type="text" id="adj-n-${i}" data-in="adj" data-i="${i}" data-f="name" value="${esc(a.name)}" placeholder="VD: Sửa vòi nước"><input type="number" inputmode="numeric" id="adj-a-${i}" data-in="adj" data-i="${i}" data-f="amount" value="${a.amount??''}" placeholder="Số tiền (âm = giảm)"><button class="iconbtn" data-act="delAdj" data-i="${i}" aria-label="Xóa">${ic('x',18)}</button></div>`).join('')}<button class="btn sm" data-act="addAdj">${ic('plus',16)}Thêm khoản</button></div>
-   <div class="group"><h4>Thanh toán</h4><div class="row"><span class="grow">${liveFld('Đã thu','rpaid',r.paid||'','đ')}</span><button class="btn soft" style="align-self:flex-end" data-act="payFull">${ic('check',18)}Thu đủ</button></div><p class="small" id="bill-paid-info">${paidInfo(c)}</p></div>
+   <div class="group"><h4>Thanh toán</h4>${paysHTML(r)}<p class="small" id="bill-paid-info" style="margin:0">${paidInfo(c)}</p>${c.complete&&c.remain<=0.5?'':`<div class="btns"><button class="btn sm soft" data-act="payQuick" data-m="cash">${ic('check',16)}Đủ, tiền mặt</button><button class="btn sm soft" data-act="payQuick" data-m="bank">${ic('check',16)}Đủ, chuyển khoản</button></div>`}<button class="btn sm" data-act="openPay">${ic('plus',16)}Thu một phần hoặc ngày khác</button></div>
    <details class="group"><summary style="font-weight:700;cursor:pointer">Đơn giá áp dụng cho hóa đơn này${diffPrice?' <span class="chip warn">khác giá khu</span>':''}</summary>
-    <div class="fgrid" style="margin-top:12px">${liveFld('Điện (đ/kWh)','rprice',pr.elec,'','elec')}${pr.waterMode==='person'?liveFld('Nước (đ/người)','rprice',pr.waterPerson,'','waterPerson'):liveFld('Nước máy (đ/m³)','rprice',pr.city,'','city')+liveFld('Nước giếng (đ/m³)','rprice',pr.well,'','well')}${liveFld('Rác','rprice',pr.trash,'','trash')}${liveFld('Wifi','rprice',pr.wifi,'','wifi')}</div>
+    <div class="fgrid" style="margin-top:12px">${pr.elecMode==='b2'||pr.elecMode==='tier'?`<div class="fld"><span class="fl">Điện</span><b style="font-weight:600">${elecPriceText(pr,month)}</b></div>`:liveFld('Điện (đ/kWh)','rprice',pr.elec,'','elec')}${pr.waterMode==='person'?liveFld('Nước (đ/người)','rprice',pr.waterPerson,'','waterPerson'):liveFld('Nước máy (đ/m³)','rprice',pr.city,'','city')+liveFld('Nước giếng (đ/m³)','rprice',pr.well,'','well')}${liveFld('Rác','rprice',pr.trash,'','trash')}${liveFld('Wifi','rprice',pr.wifi,'','wifi')}</div>
     <p class="hint">Sửa ở đây chỉ ảnh hưởng hóa đơn này. Bấm Tính lại để lấy lại giá hiện tại của khu.</p></details>
    <label class="fld"><span class="fl">Ghi chú trên hóa đơn</span><textarea id="bi-note" data-in="rnote">${esc(r.note||'')}</textarea></label>
    <div class="btns"><button class="btn" data-act="recalcOne">${ic('refresh',18)}Tính lại phòng này</button><button class="btn danger" data-act="delRow">${ic('trash',18)}Xóa khỏi kỳ</button></div>`,
    foot:`<button class="btn" data-act="copyMsg">${ic('copy',18)}Chép tin nhắn</button><button class="btn pri" data-act="openImage">${ic('img',18)}Ảnh hóa đơn</button>`};
  },
  image(sh){
-  if(sh.params.kind==='statement')return statementSheet(sh);
+  const shareBtn=canShare()?`<button class="btn pri" data-act="shareImg">${ic('msg',18)}Gửi…</button>`:'';const saveBtn=`<button class="btn ${shareBtn?'':'pri'}" data-act="saveImg">${ic('dl',18)}Lưu ảnh</button>`;
+  if(sh.params.kind==='statement')return Object.assign(statementSheet(sh),{foot:saveBtn+shareBtn});
   const {pid,month,key}=sh.params;const r=rowOf(pid,month,key);const c=rowCalc(pid,month,key);
+  if(sh.params.kind==='receipt')return{title:'Biên nhận P.'+esc(r.roomNo),body:`<img id="inv-img" class="invimg" alt="Biên nhận thu tiền phòng ${esc(r.roomNo)}" ${sh.params.url?`src="${sh.params.url}"`:''}>`,foot:saveBtn+shareBtn};
   return{title:'Ảnh hóa đơn P.'+esc(r.roomNo),body:`${c.complete?'':`<div class="banner">${ic('alert',18)}<span>Chưa đủ chỉ số ${c.missing.join(', ')}. Ảnh sẽ ghi rõ phần còn thiếu.</span></div>`}
    <img id="inv-img" class="invimg" alt="Hóa đơn phòng ${esc(r.roomNo)} ${monthLabel(month)}" ${sh.params.url?`src="${sh.params.url}"`:''}>
-   <p class="small muted">Lưu ảnh rồi gửi qua Zalo/Messenger cho người thuê. Trên điện thoại, bạn cũng có thể nhấn giữ vào ảnh để lưu hoặc chia sẻ.</p>`,
-   foot:`<button class="btn" data-act="copyMsg">${ic('copy',18)}Chép tin nhắn</button><button class="btn pri" data-act="saveImg">${ic('dl',18)}Lưu ảnh</button>`};
+   <p class="small muted">${shareBtn?'Bấm Gửi để mở Zalo, Messenger… kèm sẵn ảnh và lời nhắn.':'Lưu ảnh rồi gửi qua Zalo, Messenger cho người thuê.'}</p>`,
+   foot:`<button class="btn" data-act="copyMsg">${ic('copy',18)}Chép tin</button>${saveBtn}${shareBtn}`};
  },
  confirm(sh){const o=sh.params;return{title:o.title,body:`<p>${o.text}</p>`,foot:`<button class="btn" data-act="back">Hủy</button><button class="btn ${o.danger?'danger':'pri'}" data-act="confirmOk">${o.ok||'Đồng ý'}</button>`}},
  text(sh){return{title:'Sao chép',body:`<p class="small muted">Không chép tự động được. Chọn toàn bộ nội dung bên dưới rồi sao chép.</p><textarea id="copy-area" style="min-height:300px;font-family:var(--f-mono);font-size:13px" readonly>${esc(sh.params.text)}</textarea>`}}
 };
 function liveFld(label,inKey,val,sfx='',f=''){return`<label class="fld"><span class="fl">${label}</span><span class="fi"><input type="number" inputmode="decimal" step="any" id="lf-${inKey}${f}" data-in="${inKey}" ${f?`data-f="${f}"`:''} value="${val??''}" style="--sfx:${sfx.length}">${sfx?`<span class="sfx">${sfx}</span>`:''}</span></label>`}
 function itemsHTML(c){
-  return c.items.map(i=>`<div class="item ${i.amount<0?'neg':''} ${i.miss?'miss':''}"><div class="grow"><b>${esc(i.label)}</b>${i.detail?`<span>${esc(i.detail)}</span>`:''}</div><span class="amt">${i.miss?'chưa có số':money(i.amount)}</span></div>`).join('')+
+  return c.items.map(i=>`<div class="item ${i.amount<0?'neg':''} ${i.miss?'miss':''}"><div class="grow"><b>${esc(i.label)}</b>${i.detail?`<span>${esc(i.detail)}</span>`:''}${i.parts&&i.parts.length?`<span>${i.parts.map(([k,v])=>`${num(k)} × ${num(v)}`).join(' + ')}</span>`:''}</div><span class="amt">${i.miss?'chưa có số':money(i.amount)}</span></div>`).join('')+
    `<div class="total"><span class="fl" style="font-weight:700">TỔNG CỘNG</span><b>${c.complete?money(c.total):'—'}</b></div>`;
 }
+// So đơn giá, bỏ qua thứ tự trường và các trường chưa có ở hóa đơn cũ.
+function samePrices(a,b){const k=x=>JSON.stringify([x.elecMode==='b2'||x.elecMode==='tier'?[x.elecMode,x.tariff&&x.tariff.tiers,x.tariff&&x.tariff.vat]:x.elec||0,x.waterMode,x.well||0,x.city||0,x.waterMode==='person'?x.waterPerson||0:0,x.trash||0,x.trash?x.trashMode:'',x.wifi||0,(x.extras||[]).map(e=>[e.name,e.amount,e.mode])]);return k(a||{})===k(b||{})}
+function elecPricesHTML(d){
+  const m=curMonth(),t=elecTariff(m),cap=elecB2(t);const md=d.elecMode==='b2'||d.elecMode==='tier'?d.elecMode:'flat';const ex=elecTier(100,2,t);
+  const over=md==='flat'&&(d.elec||0)>cap;
+  return`<div class="group"><h4><span class="mi e">${ic('bolt',14)}</span>Điện</h4>${seg('elecMode',md,[['b2','Giá bậc 2'],['tier','Bậc thang'],['flat','Tự nhập']])}
+   ${md==='b2'?`<p class="small" style="margin:0"><b class="tnum">${num(cap)} đ/kWh</b>, đã gồm thuế GTGT ${f2(t.vat)}%. App tự lấy giá mới khi biểu giá đổi.</p><p class="hint" style="margin:0">Dùng khi hợp đồng thuê dưới 12 tháng hoặc bạn chưa kê khai đủ số người thuê với điện lực. Đây là trường hợp của phần lớn nhà trọ.</p>`
+   :md==='tier'?`<p class="small" style="margin:0">Tính theo biểu giá bậc thang, cứ 4 người là một định mức. Ví dụ phòng 2 người dùng 100 kWh: <b class="tnum">${money(ex.amount)}</b>.</p><p class="hint" style="margin:0">Dùng khi bạn đã kê khai đủ số người thuê với điện lực để được cấp định mức. Nhớ nhập đúng số người của từng phòng.</p>`
+   :`<div class="fgrid">${fld('Giá điện','elec',d.elec,{type:'number',sfx:'đ/kWh',full:1})}</div>`}
+   <div id="elec-warn">${elecWarnHTML(over?d.elec:0,cap)}</div>
+   <button class="btn sm" data-act="openTariff">${ic('grid',16)}Xem, sửa biểu giá điện</button></div>`;
+}
+function elecWarnHTML(price,cap){return price>cap?`<div class="banner" style="margin:0;background:var(--bad-soft);color:var(--bad)">${ic('alert',18)}<span><b>${num(price)} đ/kWh cao hơn mức ${num(cap)} đ/kWh.</b> Thu tiền điện của người thuê để ở cao hơn quy định bị phạt 20–30 triệu đồng và phải trả lại tiền (Nghị định 133/2026/NĐ-CP). Nên chọn “Giá bậc 2”.</span></div>`:''}
 function paidInfo(c){if(!c.complete)return'<span class="muted">Nhập đủ chỉ số để tính tổng tiền.</span>';if(c.paid>=c.total-0.5)return`<span style="color:var(--ok)">Đã thu đủ${c.paid>c.total+0.5?` · dư ${money(c.paid-c.total)}`:''}.</span>`;return`Còn phải thu <b style="color:var(--bad)">${money(c.total-c.paid)}</b>`}
 function odo(label,icn,cls,v,unit){const s=String(Math.floor(v||0)).padStart(5,'0');const dec=Math.round(((v||0)%1)*10);return`<div class="meter"><small><span class="mi ${cls}">${ic(icn,12)}</span>${label}</small><div class="odo">${[...s].map(ch=>`<span>${ch}</span>`).join('')}<span class="dec">${dec}</span><em>${unit}</em></div></div>`}
 function acGroup(path,ac,lay,isTpl){
@@ -1108,12 +1188,12 @@ const A={
  switchProp(el){S.settings.activePid=el.dataset.pid;persist('s');ui.sheets=[];ui.tab='home';render();window.scrollTo(0,0)},
  loadDemo(){loadDemoInto();ui.tab='home';render();toast('Đã tạo dữ liệu mẫu')},
  clearDemo(){ask('Xóa dữ liệu mẫu?','Các khu trọ mẫu và hóa đơn mẫu sẽ bị xóa. Dữ liệu bạn tự tạo được giữ nguyên.','Xóa dữ liệu mẫu',()=>{clearDemo();ui.sheets=[];render();toast('Đã xóa dữ liệu mẫu')},true)},
- newProp(){push('propForm',{},{name:'',address:'',floors:2,perFloor:4,numbering:'floor',rent:2000000,elec:DEFAULT_PRICES.elec,city:DEFAULT_PRICES.city,well:0,trash:DEFAULT_PRICES.trash,wifi:DEFAULT_PRICES.wifi})},
+ newProp(){push('propForm',{},{name:'',address:'',floors:2,perFloor:4,numbering:'floor',rent:2000000,city:DEFAULT_PRICES.city,well:0,trash:DEFAULT_PRICES.trash,wifi:DEFAULT_PRICES.wifi})},
  editProp(){const p=P();push('propForm',{pid:p.id},{name:p.name,address:p.address,dueDay:p.dueDay,prorate:p.prorate,carryDebt:p.carryDebt,invoiceNote:p.invoiceNote,readDay:p.readDay,owner:clone(p.owner),equipment:p.equipment,terms:p.terms})},
  saveProp(){
   const sh=topSheet();const d=sh.draft;if(!d.name||!d.name.trim()){toast('Nhập tên khu trọ');focusId('f-name');return}
   if(sh.params.pid){const p=S.props[sh.params.pid];Object.assign(p,{name:d.name.trim(),address:d.address||'',dueDay:clamp(d.dueDay||5,1,28),prorate:!!d.prorate,carryDebt:!!d.carryDebt,invoiceNote:d.invoiceNote||'',readDay:clamp(d.readDay||1,1,28),owner:{name:(d.owner.name||'').trim(),phone:d.owner.phone||'',cccd:d.owner.cccd||'',address:d.owner.address||''},equipment:d.equipment||'',terms:d.terms||''});persist('p',p.id);pop();toast('Đã lưu');return}
-  const p=newProp(d.name.trim(),d.address||'');Object.assign(p.prices,{elec:d.elec??p.prices.elec,city:d.city||0,well:d.well||0,trash:d.trash||0,wifi:d.wifi||0});
+  const p=newProp(d.name.trim(),d.address||'');Object.assign(p.prices,{city:d.city||0,well:d.well||0,trash:d.trash||0,wifi:d.wifi||0});
   p.rooms=genNos(d).map(([n,f])=>newRoom(n,f,d.rent||0));S.props[p.id]=p;S.settings.activePid=p.id;persist('p',p.id);persist('s');
   ui.sheets=[];ui.tab='rooms';const sel={};p.rooms.forEach(r=>{if(roomUses(p,r,'default'))sel[r.id]=true});push('layout',{pid:p.id,did:'default'},{l:clone(p.layout),name:'',sel});toast(`Đã tạo ${p.rooms.length} phòng. Nhập kích thước mẫu phòng.`);
  },
@@ -1125,10 +1205,10 @@ const A={
  delExtra(el){topSheet().draft.extras.splice(+el.dataset.i,1);render()},
  savePrices(){
   const d=topSheet().draft;const p=P();const n=x=>Math.max(0,x||0);
-  p.prices={elec:n(d.elec),waterMode:d.waterMode,well:n(d.well),city:n(d.city),waterPerson:n(d.waterPerson),trash:n(d.trash),trashMode:d.trashMode,wifi:n(d.wifi),extras:(d.extras||[]).filter(x=>x.name||x.amount).map(x=>({id:x.id||uid6(),name:x.name||'Phí khác',amount:n(x.amount),mode:x.mode||'room'}))};
+  p.prices={elec:d.elecMode==='b2'||d.elecMode==='tier'?elecB2(elecTariff(curMonth())):n(d.elec),elecMode:['b2','tier'].includes(d.elecMode)?d.elecMode:'flat',waterMode:d.waterMode,well:n(d.well),city:n(d.city),waterPerson:n(d.waterPerson),trash:n(d.trash),trashMode:d.trashMode,wifi:n(d.wifi),extras:(d.extras||[]).filter(x=>x.name||x.amount).map(x=>({id:x.id||uid6(),name:x.name||'Phí khác',amount:n(x.amount),mode:x.mode||'room'}))};
   persist('p',p.id);pop();
   const m=getBill(p.id,ui.month)?ui.month:getBill(p.id,curMonth())?curMonth():null;
-  const changed=m&&rowsSorted(p.id,m).some(([,r])=>JSON.stringify(r.prices)!==JSON.stringify(p.prices));
+  const changed=m&&rowsSorted(p.id,m).some(([,r])=>!samePrices(r.prices,rowPrices(p,p.rooms.find(x=>x.id===r.roomId),m)));
   if(changed)openRecalc(p.id,m,true);else toast('Đã lưu bảng giá');
  },
  openRecalc(){openRecalc(P().id,ui.month,false)},
@@ -1168,10 +1248,11 @@ const A={
   push('addRooms',{},{floor:maxF,from:same.length?Math.max(...same)+1:maxF*100+1,count:1,rent:p.rooms[0]?p.rooms[0].rent:2000000})},
  saveAddRooms(){const d=topSheet().draft;const p=P();const exist=new Set(p.rooms.map(r=>r.no));const nos=bulkNos(d).filter(n=>!exist.has(n));
   if(!nos.length){toast('Các số phòng này đã tồn tại');return}nos.forEach(n=>p.rooms.push(newRoom(n,d.floor||1,d.rent||0)));persist('p',p.id);pop();toast(`Đã thêm ${nos.length} phòng`)},
- editRoom(){const sh=topSheet();const room=P().rooms.find(r=>r.id===sh.params.rid);push('roomForm',{rid:room.id},{no:room.no,floor:room.floor,rent:room.rent,noWifi:room.noWifi,note:room.note})},
+ editRoom(){const sh=topSheet();const room=P().rooms.find(r=>r.id===sh.params.rid);push('roomForm',{rid:room.id},{no:room.no,floor:room.floor,rent:room.rent,noWifi:room.noWifi,note:room.note,biz:!!room.biz,elec:room.elec??null})},
  saveRoom(){const sh=topSheet();const d=sh.draft;const p=P();const room=p.rooms.find(r=>r.id===sh.params.rid);
   const no=String(d.no||'').trim();if(!no){toast('Nhập số phòng');return}if(p.rooms.some(r=>r.no===no&&r.id!==room.id)){toast('Số phòng '+no+' đã có');return}
-  Object.assign(room,{no,floor:d.floor||1,rent:Math.max(0,d.rent||0),noWifi:!!d.noWifi,note:d.note||''});
+  if(d.biz&&!(d.elec>0)){toast('Nhập giá điện của phòng kinh doanh');focusId('f-elec');return}
+  Object.assign(room,{no,floor:d.floor||1,rent:Math.max(0,d.rent||0),noWifi:!!d.noWifi,note:d.note||'',biz:!!d.biz,elec:d.biz?d.elec:null});
   for(const b of Object.values(S.bills))if(b.pid===p.id)for(const r of Object.values(b.rooms))if(r.roomId===room.id){r.roomNo=no}
   for(const b of Object.values(S.bills))if(b.pid===p.id&&Object.values(b.rooms).some(r=>r.roomId===room.id))persist('b',billKey(p.id,b.month));
   persist('p',p.id);pop();toast('Đã lưu phòng. Giá mới áp dụng khi tạo hoặc tính lại hóa đơn.')},
@@ -1184,10 +1265,10 @@ const A={
   if(!d.name||!d.name.trim()){toast('Nhập họ tên người thuê');focusId('f-name');return}
   if(d.e0==null||d.e0<0){toast('Nhập số điện khi dọn vào');focusId('f-e0');return}
   if(d.endDate&&d.moveIn&&d.endDate<d.moveIn){toast('Ngày trả phòng phải sau ngày dọn vào');return}
-  const mem=(d.members||[]).filter(x=>x&&x.name&&x.name.trim()).map(x=>({name:x.name.trim(),dob:x.dob||'',gender:x.gender||'',cccd:x.cccd||'',relation:x.relation||''}));const t={id:d.id||uid6(),name:d.name.trim(),phone:d.phone||'',cccd:d.cccd||'',moveIn:d.moveIn||todayISO(),people:Math.max(1,d.people||1,1+mem.length),e0:d.e0,w0:d.w0??0,c0:d.c0??0,deposit:d.deposit||0,endDate:d.endDate||'',note:d.note||'',dob:d.dob||'',gender:d.gender||'',home:d.home||'',members:mem,portal:d.portal||''};
+  const mem=(d.members||[]).filter(x=>x&&x.name&&x.name.trim()).map(x=>({name:x.name.trim(),dob:x.dob||'',gender:x.gender||'',cccd:x.cccd||'',relation:x.relation||'',res:x.res||{}}));const t={id:d.id||uid6(),name:d.name.trim(),phone:d.phone||'',cccd:d.cccd||'',moveIn:d.moveIn||todayISO(),people:Math.max(1,d.people||1,1+mem.length),e0:d.e0,w0:d.w0??0,c0:d.c0??0,deposit:d.deposit||0,endDate:d.endDate||'',note:d.note||'',dob:d.dob||'',gender:d.gender||'',home:d.home||'',members:mem,portal:d.portal||'',res:d.res||{}};
   room.tenant=t;
   if(sh.params.edit)for(const b of Object.values(S.bills))if(b.pid===p.id){let ch=false;for(const r of Object.values(b.rooms))if(r.tenantId===t.id){r.tenantName=t.name;ch=true}if(ch)persist('b',billKey(p.id,b.month))}
-  persist('p',p.id);pop();toast(sh.params.edit?'Đã cập nhật người thuê':'Đã thêm người thuê vào phòng '+room.no)},
+  persist('p',p.id);pop();toast(sh.params.edit?'Đã cập nhật người thuê':`Đã thêm người thuê vào phòng ${room.no}. Nhớ thông báo lưu trú trước 23 giờ hôm nay.`)},
  checkout(){const sh=topSheet();const p=P();const room=p.rooms.find(r=>r.id===sh.params.rid);const t=room.tenant;const key=room.id+':'+t.id;
   const ms=Object.values(S.bills).filter(b=>b.pid===p.id&&b.rooms[key]).map(b=>b.month).sort();const lr=ms.length?rowOf(p.id,ms[ms.length-1],key):null;
   const last={e:lr?(lr.e1??lr.e0):t.e0,w:lr?(lr.w1??lr.w0):t.w0,c:lr?(lr.c1??lr.c0):t.c0};
@@ -1205,7 +1286,6 @@ const A={
  month(el){ui.month=addMonth(ui.month,+el.dataset.d);render()},
  createRows(){const p=P();const n=createRows(p.id,ui.month);render();toast(`Đã thêm ${n} phòng vào ${monthLabel(ui.month).toLowerCase()}. Nhập số điện nước mới.`)},
  openBill(el){const p=P();push('bill',{pid:p.id,month:el.dataset.m||ui.month,key:el.dataset.key})},
- payFull(){const {pid,month,key}=topSheet().params;const r=rowOf(pid,month,key);const c=rowCalc(pid,month,key);if(!c.complete){toast('Nhập đủ chỉ số trước khi thu');return}r.paid=c.total;r.paidAt=todayISO();persist('b',billKey(pid,month));render();toast('Đã ghi nhận thu đủ '+money(c.total))},
  recalcOne(){const {pid,month,key}=topSheet().params;const o=rowCalc(pid,month,key);recalcRow(pid,month,key);persist('b',billKey(pid,month));const c=rowCalc(pid,month,key);render();toast(o.complete&&c.complete?`Đã tính lại: ${money(o.total)} → ${money(c.total)}`:'Đã áp giá hiện tại của khu')},
  addAdj(){const {pid,month,key}=topSheet().params;const r=rowOf(pid,month,key);(r.adjust=r.adjust||[]).push({name:'',amount:null});persist('b',billKey(pid,month));render();setTimeout(()=>focusId('adj-n-'+(r.adjust.length-1)),30)},
  delAdj(el){const {pid,month,key}=topSheet().params;const r=rowOf(pid,month,key);r.adjust.splice(+el.dataset.i,1);persist('b',billKey(pid,month));render()},
@@ -1213,7 +1293,7 @@ const A={
  copyMsg(){const {pid,month,key}=topSheet().params;copyText(billText(pid,month,key),'Đã chép, dán vào Zalo để gửi')},
  copy(el){copyText(el.dataset.text)},
  openImage(){const {pid,month,key}=topSheet().params;push('image',{pid,month,key})},
- saveImg(){const sh=topSheet();const s=sh.params;if(s.kind==='statement'){const room=S.props[s.pid].rooms.find(x=>x.id===s.rid);statementCanvas(s.pid,s.rid).then(cv=>cv.toBlob(b=>saveFile(`SaoKe_P${slug(room.no)}_${todayISO()}.png`,b),'image/png'));return}const r=rowOf(s.pid,s.month,s.key);invoiceCanvas(s.pid,s.month,s.key).then(cv=>cv.toBlob(b=>saveFile(`HoaDon_P${slug(r.roomNo)}_${s.month}.png`,b),'image/png'))},
+ saveImg(){const j=imageJob(topSheet().params);j.draw().then(toPng).then(b=>saveFile(j.file,b)).catch(()=>toast('Không tạo được ảnh'))},
  excel(){exportExcel(P().id,ui.month)},
  zipImgs(){zipImages(P().id,ui.month)},
  async backup(){if(await saveFile(`SoTro_saoluu_${todayISO()}.json`,backupJSON()))markBackedUp()},
@@ -1227,6 +1307,8 @@ const A={
  },
  confirmOk(){const fn=confirmFn;confirmFn=null;ui.sheets.pop();if(fn)fn();else render()}
 };
+// Giữ ô "Giá điện" của các khu dùng giá Nhà nước khớp biểu giá hiện hành (để hiển thị và khi chuyển sang tự nhập).
+function syncElecPrice(){const v=elecB2(elecTariff(curMonth()));for(const p of Object.values(S.props))if((p.prices.elecMode==='b2'||p.prices.elecMode==='tier')&&p.prices.elec!==v){p.prices.elec=v;persist('p',p.id)}}
 function openRecalc(pid,month,fromPrices){const sel={};for(const [k] of rowsSorted(pid,month))sel[k]=true;if(!Object.keys(sel).length){toast('Kỳ này chưa có hóa đơn để tính lại');return}push('recalc',{pid,month,fromPrices},{sel})}
 function sanitizeAc(a){a=a||{};return{on:!!a.on,wall:WALLN[a.wall]?a.wall:'right',level:a.level==='loft'?'loft':'down',hp:[1,1.5,2,2.5].includes(+a.hp)?+a.hp:1.5}}
 function sanitizeLayout(l){const n=(v,a,b,d)=>{v=toNum(v);return v==null?d:clamp(v,a,b)};
@@ -1243,7 +1325,6 @@ const INPUTS={
   persist('b',billKey(pid,m));refreshLive(pid,m,key)},
  rpeople(el){bm(r=>r.people=Math.max(1,toNum(el.value)||1))},
  rrent(el){bm(r=>r.rent=Math.max(0,toNum(el.value)||0))},
- rpaid(el){bm(r=>{r.paid=Math.max(0,toNum(el.value)||0);if(r.paid&&!r.paidAt)r.paidAt=todayISO()})},
  rprice(el){bm(r=>r.prices[el.dataset.f]=Math.max(0,toNum(el.value)||0))},
  rnote(el){bm(r=>r.note=el.value,true)},
  adj(el){bm(r=>{const a=r.adjust[+el.dataset.i];if(!a)return;if(el.dataset.f==='name')a.name=el.value;else a.amount=toNum(el.value)})},
@@ -1258,6 +1339,8 @@ document.addEventListener('input',e=>{const el=e.target;
     if(sh.type==='site'){updateSiteFromDraft();return}
     if(sh.type==='meter'||sh.type==='meterRun'){updateMeterInfo(sh);return}
     if(el.dataset.rr){render();return}
+    if(sh.type==='tariff'){const n=document.getElementById('tf-b2');if(n)n.innerHTML=tariffNote(sh.draft);return}
+    if(sh.type==='prices'&&el.dataset.draft==='elec'){const w=document.getElementById('elec-warn');if(w){const cap=elecB2(elecTariff(curMonth()));w.innerHTML=elecWarnHTML(toNum(el.value)||0,cap)}return}
     if(sh.type==='propForm'||sh.type==='addRooms'||sh.type==='roomForm'){const h=el.closest('.fld')&&el.closest('.fld').querySelector('.hint');if(h&&(el.dataset.draft==='rent'))h.textContent=toNum(el.value)?money(toNum(el.value))+' / tháng':'';if(sh.type!=='roomForm')softRefreshHints(sh)}
     return}
   if(el.dataset.in&&INPUTS[el.dataset.in])INPUTS[el.dataset.in](el)});
@@ -1269,7 +1352,7 @@ document.addEventListener('change',e=>{const el=e.target;
   if(el.dataset.ch==='meterPhoto')handleMeterPhoto(el);
   if(el.dataset.ch==='runPhoto')runAddPhotos(el);
   if(el.dataset.ch==='runTarget')runSetTarget(el.value)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ui.sheets.length&&!isEditing())pop()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!locked&&ui.sheets.length&&!isEditing())pop()});
 function softRefreshHints(sh){
   // update generated room-number previews without re-rendering inputs
   const ft=document.querySelector('.sheet-ft .btn.pri');const hints=document.querySelectorAll('.sheet .hint');
@@ -1314,9 +1397,9 @@ async function exportExcel(pid,month){
   // Sheet 1: electricity
   const head=[[`BẢNG TIỀN ĐIỆN ${ML.toUpperCase()}`],[`${p.name} – ${p.address||''}`],[],['STT','Phòng','Người thuê','Chỉ số cũ','Chỉ số mới','Tiêu thụ (kWh)','Đơn giá (đ/kWh)','Thành tiền (đ)','Ghi chú']];
   const data=rows.map(([k,r],i)=>[i+1,r.roomNo,r.tenantName,r.e0,r.e1??'','','','',r.e1==null?'Chưa chốt số':(r.final?'Trả phòng':'')]);
-  const ws=X.utils.aoa_to_sheet(head.concat(data));
-  rows.forEach(([k,r],i)=>{const R=4+i,ex=R+1;setN(ws,R,3,r.e0,null,'#,##0.##');if(r.e1!=null){setN(ws,R,4,r.e1,null,'#,##0.##');setN(ws,R,5,r.e1-r.e0,`E${ex}-D${ex}`,'#,##0.##');setN(ws,R,7,Math.max(0,r.e1-r.e0)*r.prices.elec,`F${ex}*G${ex}`)}setN(ws,R,6,r.prices.elec)});
-  const tr=4+rows.length;const totU=rows.reduce((s,[,r])=>s+(r.e1!=null?r.e1-r.e0:0),0),totM=rows.reduce((s,[,r])=>s+(r.e1!=null?Math.max(0,r.e1-r.e0)*r.prices.elec:0),0);
+  const ws=X.utils.aoa_to_sheet(head.concat(data));const elecAmt=k=>rowCalc(pid,month,k).items.filter(i=>i.k==='elec').reduce((a,i)=>a+i.amount,0);
+  rows.forEach(([k,r],i)=>{const R=4+i,ex=R+1;setN(ws,R,3,r.e0,null,'#,##0.##');if(r.e1!=null){setN(ws,R,4,r.e1,null,'#,##0.##');setN(ws,R,5,r.e1-r.e0,`E${ex}-D${ex}`,'#,##0.##');if(r.prices.elecMode==='tier')setN(ws,R,7,elecAmt(k));else setN(ws,R,7,elecAmt(k),`F${ex}*G${ex}`)}if(r.prices.elecMode==='tier')ws[X.utils.encode_cell({r:R,c:6})]={t:'s',v:'Bậc thang'};else setN(ws,R,6,r.prices.elec)});
+  const tr=4+rows.length;const totU=rows.reduce((s,[,r])=>s+(r.e1!=null?r.e1-r.e0:0),0),totM=rows.reduce((s,[k])=>s+elecAmt(k),0);
   ws[X.utils.encode_cell({r:tr,c:2})]={t:'s',v:'TỔNG CỘNG'};setN(ws,tr,5,totU,`SUM(F5:F${tr})`,'#,##0.##');setN(ws,tr,7,totM,`SUM(H5:H${tr})`);
   ws['!ref']=X.utils.encode_range({s:{r:0,c:0},e:{r:tr,c:8}});ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:8}},{s:{r:1,c:0},e:{r:1,c:8}}];
   ws['!cols']=[{wch:5},{wch:8},{wch:24},{wch:11},{wch:11},{wch:14},{wch:15},{wch:15},{wch:14}];
@@ -1334,6 +1417,9 @@ async function exportExcel(pid,month){
   const sd=rows.map(([k,r])=>{const c=rowCalc(pid,month,k);return[r.roomNo,r.tenantName,r.people,sum(c,['rent']),sum(c,['elec']),sum(c,['water','well','city']),sum(c,['trash']),sum(c,['wifi']),sum(c,['extra']),sum(c,['adj']),sum(c,['carry']),c.complete?c.total:'',c.paid,c.complete?Math.max(0,c.total-c.paid):'',STATUS[c.status][0]]});
   const w3=X.utils.aoa_to_sheet(sh.concat(sd));for(let i=0;i<sd.length;i++)for(let c=3;c<=13;c++){const a=X.utils.encode_cell({r:4+i,c});if(w3[a]&&w3[a].t==='n')w3[a].z='#,##0'}
   w3['!cols']=[{wch:8},{wch:24},{wch:8},...Array(11).fill({wch:13}),{wch:14}];X.utils.book_append_sheet(wb,w3,'Tổng hợp');
+  const pl=rows.flatMap(([,r])=>paysOf(r).map(x=>[r.roomNo,r.tenantName,x.at?dmy(x.at):'',PAY_METHOD[x.method]||PAY_METHOD[''],x.amount,x.note||'']));
+  if(pl.length){const w5=X.utils.aoa_to_sheet([[`CÁC LẦN THU TIỀN – HÓA ĐƠN ${ML.toUpperCase()}`],[p.name],[],['Phòng','Người thuê','Ngày thu','Hình thức','Số tiền (đ)','Ghi chú'],...pl,['','TỔNG CỘNG','','',pl.reduce((a,x)=>a+x[4],0),'']]);
+    for(let i=0;i<=pl.length;i++){const a=X.utils.encode_cell({r:4+i,c:4});if(w5[a])w5[a].z='#,##0'}w5['!cols']=[{wch:8},{wch:24},{wch:12},{wch:18},{wch:15},{wch:24}];X.utils.book_append_sheet(wb,w5,'Thu tiền')}
   const Lg=ledgerOf(pid,month);if(Lg){const st=moneyStats(pid,month);const rl=[[`THU CHI ${ML.toUpperCase()}`],[p.name],[],['Khoản','Số tiền / số lượng'],['Phải thu từ các phòng (đ)',st.due],['Đã thu (đ)',st.paid],['Tiền điện EVN (đ)',Lg.elecCost||0],['Tiền nước (đ)',Lg.waterCost||0],...(Lg.expenses||[]).map(x=>[`${x.name||'Chi phí'} – ${x.cat||''} (đ)`,x.amount||0]),['Tổng chi (đ)',st.cost],['Lãi tạm tính (đ)',st.profit],[],['Điện đồng hồ tổng (kWh)',Lg.elecKwh??''],['Điện các phòng (kWh)',st.kwh],['Chênh lệch (kWh)',Lg.elecKwh!=null?Math.round((Lg.elecKwh-st.kwh)*100)/100:'']];
     const w4=X.utils.aoa_to_sheet(rl);for(let i=4;i<rl.length;i++){const a=X.utils.encode_cell({r:i,c:1});if(w4[a]&&w4[a].t==='n')w4[a].z='#,##0.##'}w4['!cols']=[{wch:38},{wch:18}];X.utils.book_append_sheet(wb,w4,'Thu chi')}
   const out=X.write(wb,{bookType:'xlsx',type:'array'});
@@ -1378,8 +1464,9 @@ function vietQR(bin,acct,amount,info){
   return s+crc16(s);
 }
 async function genInvoiceImg(){
-  const sh=topSheet();if(!sh||sh.type!=='image')return;const {pid,month,key}=sh.params;
-  const cv=sh.params.kind==='statement'?await statementCanvas(sh.params.pid,sh.params.rid):await invoiceCanvas(pid,month,key);sh.params.url=cv.toDataURL('image/png');const img=document.getElementById('inv-img');if(img&&topSheet()===sh)img.src=sh.params.url;
+  const sh=topSheet();if(!sh||sh.type!=='image')return;
+  // Giữ sẵn ảnh (blob) để nút Gửi mở được bảng chia sẻ ngay khi bấm.
+  const cv=await imageJob(sh.params).draw();sh.params.blob=await toPng(cv);sh.params.url=cv.toDataURL('image/png');const img=document.getElementById('inv-img');if(img&&topSheet()===sh)img.src=sh.params.url;
 }
 async function invoiceCanvas(pid,month,key,opts={}){
   try{await Promise.all([document.fonts.load('400 24px "Be Vietnam Pro"'),document.fonts.load('600 24px "Be Vietnam Pro"'),document.fonts.load('700 24px "Be Vietnam Pro"'),document.fonts.load('600 24px "IBM Plex Mono"')])}catch(e){}
@@ -1658,7 +1745,7 @@ const ARTIFACT_URL='https://claude.ai/artifact/VvJjq7PkWZncr7YpEu73R1';
 const LS_TENANT='sotro.tenant.v1';
 const EXP_CATS=['Sửa chữa','Điện nước chung','Internet','Vệ sinh, rác','Thuế, phí','Khác'];
 const assetUrl=id=>'/_blob/'+encodeURIComponent(id);
-function normTenant(t){if(t.dob==null)t.dob='';if(t.gender==null)t.gender='';if(t.home==null)t.home='';if(!Array.isArray(t.members))t.members=[];if(t.portal==null)t.portal='';return t}
+function normTenant(t){if(t.dob==null)t.dob='';if(t.gender==null)t.gender='';if(t.home==null)t.home='';if(!Array.isArray(t.members))t.members=[];if(t.portal==null)t.portal='';if(!t.res)t.res={};return t}
 function normProp(p){if(!p)return p;p.owner=Object.assign({name:'',phone:'',cccd:'',address:''},p.owner||{});if(p.readDay==null)p.readDay=1;if(p.terms==null)p.terms='';if(p.equipment==null)p.equipment='';if(!Array.isArray(p.closedPortals))p.closedPortals=[];normLayout(p.layout);if(!Array.isArray(p.designs))p.designs=[];p.designs.forEach(d=>normLayout(d.layout));p.site=normSite(p.site);
   for(const r of p.rooms||[]){if(r.tenant)normTenant(r.tenant);if(r.layout)normLayout(r.layout);if(r.design&&!designOf(p,r.design))r.design=null}return p}
 function normSite(s){s=s||{};const cw=toNum(s.cw);return{mode:s.mode==='two'?'two':'one',side:s.side==='left'?'left':'right',cw:cw==null?1.2:clamp(cw,0.6,6),roles:Object.assign({},s.roles||{})}}
@@ -2048,6 +2135,11 @@ const blank=(v,n=30)=>v?String(v):'.'.repeat(n);
 function sigCell(title,name,o={}){return[DC(`**${title}**`,{sz:o.sz||13,sp:0}),DC('__(Ký, ghi rõ họ tên)__',{sz:o.sz?o.sz-1:12,sp:o.gap||64}),DC(name?`**${name}**`:'',{sz:o.sz||13,sp:0})]}
 function nameOrDots(s){return s?s:'.'.repeat(28)}
 function buildDoc(kind,p,room,t){return kind==='ct01'?buildCT01(p,room,t):kind==='handover'?buildHandover(p,room,t):buildContract(p,room,t)}
+function elecContract(pr){
+  if(pr.elecMode==='tier')return'theo biểu giá bán lẻ điện sinh hoạt bậc thang của Nhà nước tại từng thời điểm, cứ 04 người ở tính một định mức, đã gồm thuế GTGT.';
+  if(pr.elecMode==='b2')return`theo giá bán lẻ điện sinh hoạt bậc 2 của Nhà nước tại từng thời điểm, đã gồm thuế GTGT; tại ngày ký là ${num(pr.elec)} đồng/kWh.`;
+  return`${num(pr.elec)} đồng/kWh.`;
+}
 function buildContract(p,room,t){
   const o=p.owner||{};const miss=[];if(!o.name)miss.push('tên chủ trọ');if(!o.cccd)miss.push('CCCD chủ trọ');if(!o.address)miss.push('địa chỉ chủ trọ');if(!t.cccd)miss.push('CCCD người thuê');if(!t.dob)miss.push('ngày sinh người thuê');if(!t.home)miss.push('nơi thường trú người thuê');if(!p.equipment)miss.push('trang thiết bị phòng');
   const l=roomLayout(p,room);const li=layoutInfo(l);const pr=p.prices;const [y,mo,da]=(t.moveIn||todayISO()).split('-');const bank=BANKS.find(b=>b[0]===p.bank.bin);
@@ -2069,7 +2161,7 @@ function buildContract(p,room,t){
     DP('**Điều 3. Giá thuê, tiền cọc và chi phí dịch vụ**'),
     DJ(`3.1. Giá thuê phòng: ${money(room.rent)}/tháng (Bằng chữ: ${readVN(room.rent)}).`),
     DJ(`3.2. Tiền đặt cọc: ${money(t.deposit||0)} (Bằng chữ: ${readVN(t.deposit||0)}). Tiền cọc được trả lại khi Bên B trả phòng đúng thỏa thuận, sau khi trừ tiền thuê, tiền dịch vụ còn nợ và chi phí sửa chữa hư hỏng do Bên B gây ra (nếu có).`),
-    DJ(`3.3. Tiền điện: ${num(pr.elec)} đồng/kWh theo đồng hồ riêng của phòng. Chỉ số điện khi nhận phòng: ${num(t.e0)} kWh.`),
+    DJ(`3.3. Tiền điện: ${elecContract(rowPrices(p,room,curMonth()))} Tính theo đồng hồ riêng của phòng. Chỉ số điện khi nhận phòng: ${num(t.e0)} kWh.`),
     DJ(water),
     DJ(`3.5. Dịch vụ khác: ${svc.length?svc.join('; '):'không thu'}.`),
     DJ(`3.6. Bên B thanh toán trước ngày ${p.dueDay||5} hằng tháng, bằng tiền mặt hoặc chuyển khoản${bank&&p.bank.acct?` vào tài khoản ${p.bank.acct} tại ${bank[1]}, chủ tài khoản ${p.bank.holder}`:''}.`),
@@ -2156,10 +2248,10 @@ function moneyStats(pid,m){
   const s=monthSum(pid,m);const L=ledgerOf(pid,m)||{};const ex=(L.expenses||[]).reduce((a,x)=>a+(x.amount||0),0);const cost=(L.elecCost||0)+(L.waterCost||0)+ex;
   let kwh=0,cm3=0,elecRev=0,waterRev=0,allE=true,allC=true,n=0;
   for(const [k,r] of rowsSorted(pid,m)){n++;const c=rowCalc(pid,m,k);if(r.e1!=null)kwh+=r.e1-r.e0;else allE=false;if(r.c1!=null)cm3+=r.c1-r.c0;else allC=false;for(const i of c.items){if(i.k==='elec')elecRev+=i.amount;if(i.k==='water'||i.k==='city')waterRev+=i.amount}}
-  return Object.assign({},s,{L,ex,cost,profit:s.due-cost,cashProfit:s.paid-cost,kwh:Math.round(kwh*100)/100,cm3:Math.round(cm3*100)/100,elecRev,waterRev,allE:allE&&n>0,allC:allC&&n>0});
+  return Object.assign({},s,{pay:payStats(pid,m),L,ex,cost,profit:s.due-cost,cashProfit:s.paid-cost,kwh:Math.round(kwh*100)/100,cm3:Math.round(cm3*100)/100,elecRev,waterRev,allE:allE&&n>0,allC:allC&&n>0});
 }
 function anomalies(pid,m){const out=[];for(const [k,r] of rowsSorted(pid,m)){if(r.e1==null)continue;const u=r.e1-r.e0;const avg=avgUse(pid,m,k,'e');if(avg==null||avg<30)continue;const ratio=u/avg;if(ratio<0.4)out.push({key:k,r,u,avg,kind:'low'});else if(ratio>2.5)out.push({key:k,r,u,avg,kind:'high'})}return out}
-function moneySumHTML(st){return`<div class="card hero"><div class="kpis" style="margin-top:0"><div class="kpi"><small>Phải thu</small><b>${shortMoney(st.due)}</b></div><div class="kpi"><small>Chi phí</small><b>${shortMoney(st.cost)}</b></div><div class="kpi"><small>Lãi tạm tính</small><b class="${st.profit>=0?'ok':'bad'}">${st.profit<0?'−':''}${shortMoney(Math.abs(st.profit))}</b></div></div><p class="small muted" style="margin-top:10px">Thực thu ${money(st.paid)} − chi ${money(st.cost)} = <b style="color:var(--ink)">${money(st.cashProfit)}</b>${st.rows>st.complete?` · ${st.rows-st.complete} phòng chưa chốt số`:''}</p></div>`}
+function moneySumHTML(st){return`<div class="card hero"><div class="kpis" style="margin-top:0"><div class="kpi"><small>Phải thu</small><b>${shortMoney(st.due)}</b></div><div class="kpi"><small>Chi phí</small><b>${shortMoney(st.cost)}</b></div><div class="kpi"><small>Lãi tạm tính</small><b class="${st.profit>=0?'ok':'bad'}">${st.profit<0?'−':''}${shortMoney(Math.abs(st.profit))}</b></div></div><p class="small muted" style="margin-top:10px">Thực thu ${money(st.paid)} − chi ${money(st.cost)} = <b style="color:var(--ink)">${money(st.cashProfit)}</b>${st.rows>st.complete?` · ${st.rows-st.complete} phòng chưa chốt số`:''}</p>${st.pay&&(st.pay.cash||st.pay.bank)?`<p class="small muted" style="margin-top:4px">Tiền mặt ${money(st.pay.cash)} · chuyển khoản ${money(st.pay.bank)}${st.pay['']?` · không rõ ${money(st.pay[''])}`:''}</p>`:''}</div>`}
 function niceStep(x){const p=Math.pow(10,Math.floor(Math.log10(x)));const n=x/p;return(n<=1?1:n<=2?2:n<=5?5:10)*p}
 function axisLab(v){return v>=1e6?(v/1e6).toLocaleString('vi-VN',{maximumFractionDigits:1})+'tr':v>=1e3?Math.round(v/1e3)+'k':String(v)}
 function moneyChart(pid,m){
@@ -2185,10 +2277,11 @@ function recHTML(kind,st,metered=true){
     head=`<span class="chip ${chip[0]}" style="white-space:normal">${chip[1]}</span>`;
     rows.push(['Đồng hồ tổng',`${num(master)} ${unit}`],['Các phòng cộng lại',`${num(rooms)} ${unit}`],['Chênh lệch (dùng chung, hao hụt)',`${num(diff)} ${unit} · ${f2(pct)}%`]);
   }
-  if(cost!=null&&cost>0){if(metered&&master)rows.push(['Giá vốn bình quân',`${num(Math.round(cost/master))} đ/${unit}`]);rows.push(['Thu từ các phòng',money(rev)],['Phải trả',money(cost)],[rev>=cost?'Lời':'Lỗ',money(Math.abs(rev-cost))])}
+  if(cost!=null&&cost>0){if(metered&&master)rows.push(['Giá vốn bình quân',`${num(Math.round(cost/master))} đ/${unit}`]);rows.push(['Thu từ các phòng',money(rev)],['Phải trả',money(cost)],isE?[rev>cost+1?'Thu cao hơn hóa đơn':'Bạn bù thêm',money(Math.abs(rev-cost))]:[rev>=cost?'Lời':'Lỗ',money(Math.abs(rev-cost))]);
+    if(isE&&rev>cost+1&&st.allE)head+=`<div class="banner" style="margin:8px 0 0;background:var(--bad-soft);color:var(--bad)">${ic('alert',18)}<span>Tổng tiền điện thu của các phòng cao hơn hóa đơn điện lực ${money(rev-cost)}. Chủ trọ không được thu cao hơn: kiểm tra lại đơn giá hoặc trả lại phần chênh lệch.</span></div>`}
   if(!rows.length)return`<p class="small muted">${metered?`Nhập số ${unit} và số tiền trên hóa đơn để đối chiếu.`:'Nhập số tiền trên hóa đơn để so với tiền nước thu từ các phòng.'}</p>`;
   const last=rows.length-1;
-  return`${head}<div class="calc-rows" style="margin-top:8px">${rows.map(([a,b],i)=>`<div><span>${a}</span><b ${i===last&&cost?`style="color:var(--${rev>=cost?'ok':'bad'})"`:''}>${b}</b></div>`).join('')}</div>`;
+  return`${head}<div class="calc-rows" style="margin-top:8px">${rows.map(([a,b],i)=>`<div><span>${a}</span><b ${i===last&&cost?`style="color:var(--${(isE?rev<=cost+1:rev>=cost)?'ok':'bad'})"`:''}>${b}</b></div>`).join('')}</div>`;
 }
 function ledFld(label,f,val,sfx,full){return`<label class="fld ${full?'full':''}"><span class="fl">${label}</span><span class="fi"><input type="number" inputmode="decimal" step="any" id="led-${f}" data-in="ledger" data-f="${f}" value="${val??''}" style="--sfx:${sfx.length}"><span class="sfx">${sfx}</span></span></label>`}
 function tabMoney(p){
@@ -2242,7 +2335,7 @@ Object.assign(SHEETS,{
  doc(sh){
   const p=P();const room=p.rooms.find(r=>r.id===sh.params.rid);const t=room&&room.tenant;if(!t)return{title:'Giấy tờ',body:'<p class="muted">Phòng không có người thuê.</p>'};
   const d=buildDoc(sh.params.kind,p,room,t);
-  return{title:d.title,body:`${d.missing.length?`<div class="banner" style="margin:0">${ic('alert',18)}<span class="grow">Còn thiếu: ${d.missing.join(', ')}. Chỗ thiếu để dấu chấm để điền tay.</span></div><div class="btns"><button class="btn sm" data-act="editTenant">${ic('user',16)}Bổ sung người thuê</button><button class="btn sm" data-act="editProp">${ic('building',16)}Bổ sung chủ trọ, khu</button></div>`:''}
+  return{title:d.title,body:`${sh.params.kind==='ct01'?`<div class="banner" style="margin:0">${ic('alert',18)}<span><b>Đây là mẫu CT01 cũ</b> (Thông tư 53/2025). Từ 01/7/2026, Thông tư 116/2026/TT-BCA đã thay toàn bộ biểu mẫu cư trú. Nên đăng ký trên app VNeID, hoặc lấy mẫu mới ở công an phường, xã rồi chép thông tin từ đây sang.</span></div>`:''}${d.missing.length?`<div class="banner" style="margin:0">${ic('alert',18)}<span class="grow">Còn thiếu: ${d.missing.join(', ')}. Chỗ thiếu để dấu chấm để điền tay.</span></div><div class="btns"><button class="btn sm" data-act="editTenant">${ic('user',16)}Bổ sung người thuê</button><button class="btn sm" data-act="editProp">${ic('building',16)}Bổ sung chủ trọ, khu</button></div>`:''}
    <div class="paper-wrap"><div class="paper">${docHTML(d.blocks)}</div></div>
    <p class="small muted">${sh.params.kind==='ct01'?'Tờ khai có thể nộp trực tiếp tại Công an xã, phường hoặc khai trực tuyến qua VNeID, Cổng dịch vụ công. Hãy đối chiếu với mẫu CT01 nơi bạn nộp trước khi in.':'Đây là mẫu tham khảo, không thay cho tư vấn pháp lý. Mở file Word để sửa lại cho đúng thỏa thuận trước khi in.'}</p>`,
    foot:`<button class="btn pri" data-act="saveDoc">${ic('dl',18)}Tải file Word (.docx)</button>`};
@@ -2321,6 +2414,15 @@ function runSetTarget(v){
   const r=rowOf(st.pid,st.m,key);if(!st.url||st.state!=='done')sh.draft.value=r?r[f+'1']??null:null;render();
 }
 Object.assign(SHEETS,{
+ tariff(sh){const d=sh.draft;const def=ELEC_TARIFFS[0];let prev=0;
+  const rows=d.tiers.map(([up,price],i)=>{const from=prev+1;if(up!=null)prev=up;return`<label class="ck" style="cursor:default"><span class="grow"><b style="display:block;font-weight:600">Bậc ${i+1}</b><span class="small muted">${up==null?`từ ${num(from)} kWh`:`${num(i?from:0)}–${num(up)} kWh`}</span></span><input type="number" inputmode="decimal" step="any" id="tf-${i}" data-draft="tiers.${i}.1" data-type="num" value="${price??''}" aria-label="Giá bậc ${i+1}" style="width:120px;text-align:right;font-family:var(--f-mono);accent-color:auto;height:auto"></label>`}).join('');
+  return{title:'Biểu giá điện',body:`<p class="small muted">Giá bán lẻ điện sinh hoạt, đồng/kWh, <b>chưa gồm thuế GTGT</b>. ${S.settings.elecTariff?'Bạn đang dùng biểu giá tự nhập.':esc(def.doc)+'.'} Các bậc tính cho một định mức (một hộ hoặc 4 người) mỗi tháng.</p>
+   <div class="list">${rows}</div>
+   <div class="group"><div class="fgrid">${fld('Thuế GTGT','vat',d.vat,{type:'number',sfx:'%'})}<label class="fld"><span class="fl">Áp dụng từ tháng</span><input type="month" id="f-from" data-draft="from" data-type="str" value="${esc(d.from)}"></label></div>
+    <p class="hint" style="margin:0">Mức giảm còn 8% có hiệu lực đến hết 31/12/2026. Nếu hóa đơn điện lực từ tháng 1/2027 ghi 10% thì sửa ở đây.</p></div>
+   <p class="small" id="tf-b2">${tariffNote(d)}</p>
+   ${S.settings.elecTariff?`<button class="btn block" data-act="resetTariff">${ic('refresh',18)}Dùng lại biểu giá có sẵn</button>`:''}`,
+   foot:`<button class="btn" data-act="back">Hủy</button><button class="btn pri" data-act="saveTariff">Lưu biểu giá</button>`}},
  designs(sh){const p=S.props[sh.params.pid];const cnt=id=>p.rooms.filter(r=>roomUses(p,r,id)).length;const custom=p.rooms.filter(r=>r.layout).sort(byNo);
   const item=(id,name,l)=>`<button class="li" data-act="openLayout" data-did="${esc(id)}"><span class="mi" style="background:var(--accent-soft);color:var(--accent);width:32px;height:32px;border-radius:9px;display:grid;place-items:center;flex:none">${ic('cube',18)}</span><span class="grow"><b>${esc(name)}</b><span>${f2(l.W)} × ${f2(l.L)} m · trần ${f2(l.H)} m${l.loft.on?' · có gác':''}${l.wc.on?' · WC':''} · ${cnt(id)} phòng</span></span><span class="chev">${ic('chev',18)}</span></button>`;
   return{title:'Thiết kế phòng 3D',body:`<p class="small muted">Mỗi thiết kế là một mẫu phòng 3D. Chọn nhiều phòng dùng chung một thiết kế: sửa thiết kế thì các phòng đó đổi theo. Kiot mặt tiền thường rộng hơn, không gác: nên tạo thiết kế riêng cho kiot.</p>
@@ -2364,7 +2466,12 @@ Object.assign(SHEETS,{
   return{title:'Chốt số bằng ảnh',body,foot:`<button class="btn" data-act="runSkip">Bỏ qua</button><button class="btn pri" data-act="runSave">${ic('check',18)}Lưu, tiếp</button>`};
  }
 });
+function tariffNote(d){const ok=d.tiers.every(x=>x[1]>0);return ok?`Giá bậc 2 gồm thuế: <b class="tnum">${num(elecB2(d))} đ/kWh</b>`:'<span style="color:var(--bad)">Nhập đủ giá các bậc.</span>'}
 Object.assign(A,{
+ openTariff(){const t=clone(elecTariff(curMonth()));push('tariff',{},{tiers:t.tiers,vat:t.vat,from:t.from})},
+ saveTariff(){const d=topSheet().draft;if(!d.tiers.every(x=>x[1]>0)){toast('Nhập đủ giá các bậc');return}if(!/^\d{4}-\d{2}$/.test(d.from||'')){toast('Chọn tháng bắt đầu áp dụng');return}
+  S.settings.elecTariff={from:d.from,vat:clamp(d.vat??8,0,20),doc:'Biểu giá bạn tự nhập',tiers:d.tiers};persist('s');syncElecPrice();pop();toast('Đã lưu biểu giá. Bấm Tính lại ở tab Hóa đơn để áp cho hóa đơn đã tạo.')},
+ resetTariff(){delete S.settings.elecTariff;persist('s');syncElecPrice();pop();toast('Đã dùng lại biểu giá có sẵn')},
  openSite(){const p=P();push('site',{pid:p.id},normSite(clone(p.site)))},
  saveSite(){const sh=topSheet();const p=S.props[sh.params.pid];const d=normSite(sh.draft);
   // Lưu vai trò đã thấy trên màn hình (kể cả phần tự chia hai dãy) để lần sau mở lại không đổi.
@@ -2388,6 +2495,303 @@ Object.assign(A,{
   sh.params=runStep(run,tg);sh.draft={value:null};sh.scroll=0;render();
   if(run.queue.length)runLoad(sh,run.queue.shift());
  }
+});
+
+/* =========================== sổ doanh thu và thông báo thuế hằng năm =========================== */
+// Hộ, cá nhân kinh doanh có doanh thu năm từ 1 tỷ đồng trở xuống không phải nộp thuế GTGT, TNCN (Nghị định 141/2026/NĐ-CP)
+// nhưng vẫn ghi sổ doanh thu (mẫu S1a-HKD, Thông tư 152/2025/TT-BTC) và thông báo doanh thu trước 31/01 năm sau.
+// Doanh thu tính theo số phải thu của kỳ, không phụ thuộc đã thu tiền hay chưa. Nợ chuyển kỳ không tính lại.
+const TAX_FREE=1e9;
+const taxCfg=()=>Object.assign({name:'',mst:'',address:'',filed:{},other:{}},S.settings.tax||{});
+function taxProps(){const all=Object.values(S.props);const real=all.filter(p=>!p.demo);return real.length?real:all}
+function yearRevenue(year){
+  const pids=new Set(taxProps().map(p=>p.id));const by={};const rows=[];
+  for(const b of Object.values(S.bills)){if(!pids.has(b.pid)||!String(b.month).startsWith(year+'-'))continue;
+    const o=by[b.month]=by[b.month]||{m:b.month,rent:0,svc:0,util:0,n:0,open:0};
+    for(const [key,r] of rowsSorted(b.pid,b.month)){const c=rowCalc(b.pid,b.month,key);let rent=0,svc=0,util=0;
+      for(const i of c.items){if(i.k==='rent')rent+=i.amount;else if(['elec','well','city','water'].includes(i.k))util+=i.amount;else if(i.k!=='carry')svc+=i.amount}
+      o.rent+=rent;o.svc+=svc;o.util+=util;o.n++;if(!c.complete)o.open++;rows.push({m:b.month,pid:b.pid,r,rent,svc,util})}}
+  const months=Object.values(by).sort((a,b)=>a.m.localeCompare(b.m));const sum=k=>months.reduce((a,x)=>a+x[k],0);
+  const other=+(taxCfg().other[year]||0);const core=sum('rent')+sum('svc')+other,util=sum('util');
+  const act=months.filter(x=>x.n).length;const est=String(year)===todayISO().slice(0,4)&&act&&act<12&&!other?Math.round(core/act*12):null;
+  // Tháng đã qua trong năm mà app chưa có hóa đơn (vd. bắt đầu dùng app giữa năm): phải tự cộng thêm khi thông báo.
+  const upto=String(year)<todayISO().slice(0,4)?12:String(year)===todayISO().slice(0,4)?+todayISO().slice(5,7):0;const gaps=[];for(let i=1;i<=upto;i++){const m=`${year}-${pad(i)}`;if(!by[m]||!by[m].n)gaps.push(i)}
+  return{year,months,rows:rows.sort((a,b)=>a.m.localeCompare(b.m)||String(a.r.roomNo).localeCompare(String(b.r.roomNo),'vi',{numeric:true})),rent:sum('rent'),svc:sum('svc'),util,other,core,all:core+util,est,gaps,open:sum('open')};
+}
+function taxState(R){return R.core>TAX_FREE?'over':R.all>TAX_FREE?'maybe':Math.max(R.core,R.est||0)>=TAX_FREE*0.8?'near':'ok'}
+const taxDeadline=y=>`${+y+1}-01-31`;
+// Năm cần thông báo: từ 15/12 tới hết tháng 2 năm sau.
+function taxDueYear(){const t=todayISO(),y=+t.slice(0,4),md=t.slice(5);return md>='12-15'?y:md<='02-28'?y-1:null}
+function taxNeedsFiling(){const y=taxDueYear();if(!y||!hasRealData()||taxCfg().filed[y])return null;const R=yearRevenue(y);return R.all>0?R:null}
+function taxAmounts(R){return{gtgt:Math.round(R.core*0.05),tncn:Math.round(Math.max(0,R.core-TAX_FREE)*0.05)}}
+async function exportS1a(year){
+  const R=yearRevenue(year);if(!R.rows.length&&!R.other){toast('Năm '+year+' chưa có hóa đơn nào');return}
+  toast('Đang tạo sổ doanh thu…');try{await loadScript(URLS.xlsx)}catch(e){toast('Không tải được thư viện Excel. Kiểm tra kết nối mạng.');return}
+  const X=window.XLSX,wb=X.utils.book_new();const T=taxCfg();const ps=taxProps();
+  const day=x=>{const last=`${x.m}-${pad(daysInMonth(x.m))}`;const c=x.r.calcAt;return dmy(c&&c.slice(0,7)===x.m?c:last)};
+  const body=R.rows.filter(x=>x.rent+x.svc!==0).map(x=>[day(x),`Tiền thuê phòng ${x.r.roomNo}${x.svc?' và dịch vụ':''} ${monthLabel(x.m).toLowerCase()} – ${x.r.tenantName}${ps.length>1?` (${S.props[x.pid].name})`:''}`,x.rent+x.svc]);
+  if(R.other)body.push([dmy(`${year}-12-31`),'Doanh thu khác trong năm (nhập tổng)',R.other]);
+  const head=[[`HỘ, CÁ NHÂN KINH DOANH: ${T.name||(ps[0]&&ps[0].owner.name)||'…………………………'}`,'','Mẫu số S1a-HKD'],[`Địa chỉ: ${T.address||(ps[0]&&ps[0].owner.address)||'…………………………'}`,'','(Kèm theo Thông tư số 152/2025/TT-BTC'],[`Mã số thuế: ${T.mst||'…………………………'}`,'','của Bộ trưởng Bộ Tài chính)'],[],['SỔ DOANH THU BÁN HÀNG HÓA, DỊCH VỤ'],[`Địa điểm kinh doanh: ${ps.map(p=>p.address||p.name).join('; ')}`],[`Kỳ kê khai: Năm ${year}`],['','','Đơn vị tính: đồng'],['Ngày tháng','Diễn giải','Số tiền'],['A','B','1']];
+  const ws=X.utils.aoa_to_sheet([...head,...body,['','Tổng cộng',0],[],['','',`Ngày ${pad(new Date().getDate())} tháng ${pad(new Date().getMonth()+1)} năm ${new Date().getFullYear()}`],['','','NGƯỜI ĐẠI DIỆN HỘ KINH DOANH/'],['','','CÁ NHÂN KINH DOANH'],['','','(Ký, họ tên)']]);
+  const r0=head.length,rt=r0+body.length;for(let i=r0;i<rt;i++)ws[X.utils.encode_cell({r:i,c:2})].z='#,##0';
+  ws[X.utils.encode_cell({r:rt,c:2})]={t:'n',v:R.core,z:'#,##0',f:body.length?`SUM(C${r0+1}:C${rt})`:undefined};
+  ws['!merges']=[4,5,6].map(r=>({s:{r,c:0},e:{r,c:2}}));ws['!cols']=[{wch:14},{wch:70},{wch:30}];X.utils.book_append_sheet(wb,ws,'S1a-HKD');
+  const w2=X.utils.aoa_to_sheet([[`TỔNG HỢP DOANH THU NĂM ${year}`],[],['Tháng','Tiền phòng','Dịch vụ, phát sinh','Cộng doanh thu','Điện nước thu hộ'],...R.months.map(x=>[monthLabel(x.m),x.rent,x.svc,x.rent+x.svc,x.util]),...(R.other?[['Khác (nhập tổng)','','',R.other,'']]:[]),['Cộng cả năm',R.rent,R.svc,R.core,R.util],[],['Điện nước thu hộ để riêng, không nằm trong sổ S1a-HKD. Hỏi cơ quan thuế nơi bạn khai nếu cần tính vào doanh thu.']]);
+  for(const a of Object.keys(w2))if(w2[a]&&w2[a].t==='n')w2[a].z='#,##0';w2['!cols']=[{wch:18},{wch:16},{wch:18},{wch:18},{wch:18}];X.utils.book_append_sheet(wb,w2,'Theo tháng');
+  saveFile(`SoDoanhThu_S1a-HKD_${year}.xlsx`,new Blob([X.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+}
+
+/* =========================== lưu trú, tạm trú của từng người =========================== */
+// res = {lt: ngày đã thông báo lưu trú, tt: ngày đã đăng ký tạm trú, end: hạn tạm trú}. Người thuê chính: tenant.res; người ở cùng: members[i].res.
+function residents(p){const out=[];for(const room of p.rooms.slice().sort(byNo)){const t=room.tenant;if(!t)continue;
+  out.push({room,t,i:-1,name:t.name,dob:t.dob,cccd:t.cccd,gender:t.gender,res:t.res||{}});
+  (t.members||[]).forEach((x,i)=>{if(x.name)out.push({room,t,i,name:x.name,dob:x.dob,cccd:x.cccd,gender:x.gender,res:x.res||{}})})}return out}
+function resState(res){const n=res.end?daysBetween(todayISO(),res.end):null;
+  if(res.tt){if(n!=null&&n<0)return{k:'expired',cls:'bad',text:`Tạm trú hết hạn ${dmy(res.end)}`,todo:1};if(n!=null&&n<=30)return{k:'soon',cls:'warn',text:`Tạm trú còn ${n} ngày`,todo:1};return{k:'ok',cls:'ok',text:'Đã đăng ký tạm trú',todo:0}}
+  if(res.lt)return{k:'lt',cls:'warn',text:'Chưa tạm trú',todo:1};return{k:'none',cls:'bad',text:'Chưa khai báo',todo:1}}
+function resTodo(p){return residents(p).filter(x=>resState(x.res).todo).length}
+function resTarget(p,rid,i){const room=p.rooms.find(r=>r.id===rid);const t=room&&room.tenant;return!t?null:i<0?t:t.members[i]}
+function resInfoText(p,x){return[`Họ tên: ${x.name}`,x.dob?`Ngày sinh: ${dmy(x.dob)}`:'',x.gender?`Giới tính: ${x.gender}`:'',x.cccd?`Số định danh (CCCD): ${x.cccd}`:'',`Nơi ở: phòng ${x.room.no}, ${p.name}${p.address?', '+p.address:''}`,`Từ ngày: ${dmy(x.t.moveIn)}${x.t.endDate?' đến '+dmy(x.t.endDate):''}`].filter(Boolean).join('\n')}
+
+/* =========================== việc cần làm trên Tổng quan =========================== */
+function homeTodo(p){
+  const now=Date.now();const sn=S.settings.snooze||{};let h='';
+  const ev=propElecOver(p);
+  if(ev&&!((sn['elec_'+p.id]||0)>now))h+=`<div class="banner wide" style="margin-top:12px;background:var(--bad-soft);color:var(--bad)">${ic('bolt',18)}<span class="grow"><b>Giá điện ${num(ev.price)} đ/kWh cao hơn mức ${num(ev.cap)} đ/kWh.</b> Thu vượt có thể bị phạt 20–30 triệu đồng và phải trả lại tiền cho người thuê.</span><div class="btns"><button class="btn sm" style="color:var(--bad)" data-act="openPrices">Sửa giá điện</button><button class="btn sm" style="color:var(--bad)" data-act="snooze" data-k="elec_${p.id}" data-d="7">Để sau</button></div></div>`;
+  const R=taxNeedsFiling();
+  if(R&&!((sn.tax||0)>now)){const n=daysBetween(todayISO(),taxDeadline(R.year));h+=`<div class="banner wide" style="margin-top:12px">${ic('cal',18)}<span class="grow"><b>Thông báo doanh thu năm ${R.year} với cơ quan thuế</b>, hạn ${dmy(taxDeadline(R.year))} (${n>=0?`còn ${n} ngày`:`đã quá ${-n} ngày`}). Doanh thu dưới 1 tỷ đồng vẫn phải thông báo.</span><div class="btns"><button class="btn sm" data-act="openTax" data-y="${R.year}">Xem số liệu</button><button class="btn sm" data-act="snooze" data-k="tax" data-d="5">Để sau</button></div></div>`}
+  const k=resTodo(p);
+  if(k)h+=`<button class="card" data-act="openResidence" style="margin-top:10px;width:100%;display:flex;gap:12px;align-items:center;text-align:left"><span class="mi" style="background:var(--warn-soft);color:var(--warn);width:36px;height:36px;border-radius:10px;flex:none">${ic('user',20)}</span><span class="grow"><b style="display:block;font-weight:600">Lưu trú, tạm trú</b><span class="small muted">${k} người cần khai báo hoặc cập nhật</span></span>${ic('chev',18)}</button>`;
+  return h;
+}
+
+Object.assign(SHEETS,{
+ tax(sh){const y=sh.params.year;const R=yearRevenue(y);const T=taxCfg();const d=sh.draft;const st=taxState(R);const pct=Math.min(100,R.core/TAX_FREE*100);const n=daysBetween(todayISO(),taxDeadline(y));const filed=T.filed[y];const amt=taxAmounts(R);
+  const note={ok:['ok','check',`Dưới ngưỡng 1 tỷ đồng: không phải nộp thuế GTGT và TNCN, nhưng vẫn phải ghi sổ và thông báo doanh thu.`],
+   near:['warn','alert',`Gần ngưỡng 1 tỷ đồng${R.est&&R.core<TAX_FREE*0.8?`, ước cả năm ${money(R.est)}`:''}. Vượt ngưỡng thì phải khai, nộp thuế và dùng hóa đơn điện tử.`],
+   maybe:['warn','alert','Tiền phòng và dịch vụ dưới 1 tỷ đồng, nhưng cộng cả điện nước thu hộ thì vượt. Hỏi cơ quan thuế xem khoản thu hộ của bạn có phải tính vào doanh thu không.'],
+   over:['bad','alert',`Đã vượt 1 tỷ đồng. Ước tính nếu khai là cho thuê bất động sản: thuế GTGT 5% khoảng ${money(amt.gtgt)}, thuế TNCN 5% trên phần vượt khoảng ${money(amt.tncn)}. Cần khai thuế, dùng hóa đơn điện tử và ghi sổ mẫu S2a-HKD thay cho S1a-HKD.`]}[st];
+  const kv=(a,b,bold)=>`<div><span>${a}</span><b ${bold?'style="font-size:17px"':''}>${b}</b></div>`;
+  return{title:'Sổ doanh thu và thuế',body:`<div class="monthnav"><button class="iconbtn" data-act="taxYear" data-d="-1" aria-label="Năm trước">${ic('left')}</button><b>Năm ${y}</b><button class="iconbtn" data-act="taxYear" data-d="1" aria-label="Năm sau">${ic('chev')}</button></div>
+   <div class="card hero"><div class="kpi"><small>Doanh thu (tiền phòng, dịch vụ)</small><b style="font-size:26px">${money(R.core)}</b></div><div class="bar" style="margin-top:10px"><i style="width:${pct}%;background:var(--${st==='ok'?'ok':st==='over'?'bad':'warn'})"></i></div><p class="small muted" style="margin-top:6px">${f2(R.core/TAX_FREE*100)}% ngưỡng 1 tỷ đồng${R.est?` · ước cả năm ${money(R.est)}`:''}${taxProps().length>1?` · gồm ${taxProps().length} khu trọ`:''}</p></div>
+   <div class="banner" style="margin:0;background:var(--${note[0]}-soft);color:var(--${note[0]})">${ic(note[1],18)}<span>${note[2]}</span></div>
+   ${R.gaps.length&&R.gaps.length<12?`<div class="banner" style="margin:0">${ic('alert',18)}<span><b>App chưa có hóa đơn ${R.gaps.length} tháng của năm ${y}</b> (tháng ${R.gaps.join(', ')}). ${R.other?`Bạn đã nhập thêm ${money(R.other)} cho phần chưa có.`:'Cộng doanh thu các tháng đó vào ô “Doanh thu chưa có trong app” bên dưới, nếu không số thông báo sẽ thiếu.'}</span></div>`:''}
+   ${filed?`<div class="banner" style="margin:0;background:var(--ok-soft);color:var(--ok)">${ic('check',18)}<span class="grow">Đã thông báo doanh thu ngày ${dmy(filed)}.</span><button class="btn sm" style="color:var(--ok)" data-act="taxUnfile">Bỏ đánh dấu</button></div>`
+    :R.all>0?`<div class="group"><h4>${ic('cal',18)}Thông báo doanh thu: hạn ${dmy(taxDeadline(y))}${n>=0&&n<=60?` · còn ${n} ngày`:n<0?' · đã quá hạn':''}</h4><ol class="steps"><li>Mở app <b>eTax Mobile</b> (hoặc Cổng dịch vụ công), chọn thông báo doanh thu của hộ kinh doanh, <b>mẫu 01/TKN-CNKD</b>.</li><li>Nhập tổng doanh thu cả năm: <b class="tnum">${money(R.core)}</b> <button class="btn sm" data-act="copy" data-text="${Math.round(R.core)}">${ic('copy',16)}Chép số</button></li><li>Gửi, rồi bấm nút dưới để app thôi nhắc.</li></ol><button class="btn" data-act="taxFiled">${ic('check',18)}Đã thông báo xong</button></div>`:''}
+   <div class="group"><h4>${ic('chart',18)}Gồm những khoản nào</h4><div class="calc-rows">${kv('Tiền phòng',money(R.rent))}${kv('Rác, wifi, phí khác, phát sinh',money(R.svc))}${R.other?kv('Chưa có trong app (bạn nhập)',money(R.other)):''}${kv('Cộng doanh thu',money(R.core),1)}${kv('Điện nước thu hộ (để riêng)',money(R.util))}</div>
+    <p class="hint" style="margin:0">Tính theo số phải thu của từng kỳ, kể cả chưa thu được tiền. Điện nước thu hộ đúng giá thường không tính là doanh thu, nhưng các hướng dẫn chưa thống nhất: hãy hỏi cơ quan thuế nơi bạn khai.${R.open?` Còn ${R.open} hóa đơn chưa chốt số điện nước.`:''}</p></div>
+   ${R.months.length?`<div class="group"><h4>${ic('grid',18)}Từng tháng</h4><div class="calc-rows">${R.months.map(x=>kv(`${monthLabel(x.m)} · ${x.n} hóa đơn`,money(x.rent+x.svc))).join('')}</div></div>`:''}
+   <div class="group"><h4>${ic('user',18)}Thông tin in trên sổ</h4><div class="fgrid">${fld('Tên hộ, cá nhân kinh doanh','name',d.name,{full:1})}${fld('Mã số thuế','mst',d.mst,{mode:'numeric',full:1,hint:'Từ 7/2025 dùng số định danh (CCCD) của chủ hộ'})}${fld('Doanh thu chưa có trong app','other',d.other,{type:'number',mode:'numeric',sfx:'đ',full:1,hint:`Của năm ${y}: các tháng trước khi dùng app, bán hàng, dịch vụ khác`})}${fld('Địa chỉ','address',d.address,{full:1})}</div><button class="btn sm" data-act="saveTax">Lưu thông tin</button></div>
+   <p class="small muted">Số liệu theo Nghị định 141/2026/NĐ-CP và Thông tư 152/2025/TT-BTC, để tham khảo. Trường hợp của bạn nên xác nhận với cơ quan thuế.</p>`,
+   foot:`<button class="btn pri" data-act="exportTax">${ic('dl',18)}Xuất sổ S1a-HKD (Excel)</button>`}},
+ residence(sh){const p=P();const all=residents(p);const todo=all.filter(x=>resState(x.res).todo);const f=sh.params.all?all:todo;const extra=p.rooms.filter(r=>r.tenant&&r.tenant.people>1+(r.tenant.members||[]).filter(x=>x.name).length);
+  return{title:'Lưu trú, tạm trú',body:`<div class="card"><p class="small" style="margin:0"><b>Người mới đến:</b> thông báo lưu trú trước 23 giờ cùng ngày. <b>Ở từ 30 ngày:</b> đăng ký tạm trú. Làm trên app VNeID hoặc Cổng dịch vụ công, rồi ghi lại ở đây để app nhắc khi sắp hết hạn.</p><p class="hint" style="margin:8px 0 0">Không thông báo lưu trú: phạt 2–4 triệu đồng nếu từ 1 đến 3 người, tới 8–12 triệu đồng nếu từ 9 người (Nghị định 282/2025/NĐ-CP).</p></div>
+   <div class="filters"><button class="${sh.params.all?'':'on'}" data-act="resFilter" data-v="0">Cần làm · ${todo.length}</button><button class="${sh.params.all?'on':''}" data-act="resFilter" data-v="1">Tất cả · ${all.length}</button></div>
+   ${f.length?`<div class="list">${f.map(x=>{const st=resState(x.res);return`<button class="li" data-act="openRes" data-rid="${x.room.id}" data-i="${x.i}"><span class="plate">${esc(x.room.no)}</span><span class="grow"><b>${esc(x.name)}</b><span>${x.i<0?'Vào ở '+dmy(x.t.moveIn):'Ở cùng'}</span></span><span class="chip ${st.cls}">${st.text}</span></button>`}).join('')}</div>`:`<p class="muted" style="text-align:center;padding:20px 0">${all.length?'Mọi người đã đăng ký tạm trú.':'Chưa có người thuê nào.'}</p>`}
+   ${extra.length?`<div class="banner" style="margin:0">${ic('alert',18)}<span>Phòng ${extra.map(r=>esc(r.no)).join(', ')} có người ở cùng chưa ghi tên. Thêm trong thông tin người thuê để theo dõi đủ.</span></div>`:''}
+   ${todo.length>1?`<button class="btn block" data-act="resAll">${ic('check',18)}Tất cả đã đăng ký tạm trú</button>`:''}`}},
+ resForm(sh){const p=P();const x=residents(p).find(q=>q.room.id===sh.params.rid&&q.i===sh.params.i);if(!x)return{title:'Lưu trú, tạm trú',body:'<p class="muted">Người này không còn ở đây.</p>'};const d=sh.draft;const st=resState(x.res);
+  const miss=[!x.dob&&'ngày sinh',!x.cccd&&'CCCD'].filter(Boolean);
+  return{title:`${esc(x.name)} · P.${esc(x.room.no)}`,body:`<div class="row"><span class="grow small muted">Vào ở ${dmy(x.t.moveIn)}</span><span class="chip ${st.cls}">${st.text}</span></div>
+   ${miss.length?`<div class="banner" style="margin:0">${ic('alert',18)}<span>Còn thiếu ${miss.join(', ')}. Bổ sung trong thông tin người thuê.</span></div>`:''}
+   <div class="group"><div class="fgrid">${fld('Đã thông báo lưu trú ngày','lt',d.lt,{type:'date',full:1})}${fld('Đã đăng ký tạm trú ngày','tt',d.tt,{type:'date'})}${fld('Tạm trú đến ngày','end',d.end,{type:'date',hint:'Tối đa 2 năm mỗi lần'})}</div>
+    <div class="row wrapr"><button class="btn sm" data-act="resToday" data-f="lt">Báo lưu trú hôm nay</button><button class="btn sm" data-act="resToday" data-f="tt">Đăng ký tạm trú hôm nay</button></div></div>
+   <div class="btns"><button class="btn" data-act="copy" data-text="${esc(resInfoText(p,x))}">${ic('copy',18)}Chép thông tin</button><a class="btn" style="text-decoration:none;color:inherit" target="_blank" rel="noopener" href="https://dichvucong.bocongan.gov.vn">${ic('out',18)}Cổng dịch vụ công</a></div>
+   ${x.i<0?`<button class="btn block" data-act="openDoc" data-kind="ct01">${ic('file',18)}Tờ khai CT01, mẫu cũ (Word)</button>`:''}`,
+   foot:`<button class="btn" data-act="back">Hủy</button><button class="btn pri" data-act="saveRes">Lưu</button>`}}
+});
+Object.assign(A,{
+ snooze(el){S.settings.snooze=Object.assign({},S.settings.snooze||{},{[el.dataset.k]:Date.now()+(+el.dataset.d)*864e5});persist('s');render()},
+ openTax(el){const y=(el&&el.dataset.y)||taxDueYear()||+todayISO().slice(0,4);push('tax',{year:+y},taxDraft(+y))},
+ taxYear(el){const sh=topSheet();sh.params.year+=+el.dataset.d;sh.draft=taxDraft(sh.params.year);render()},
+ saveTax(){const sh=topSheet();saveTaxDraft(sh);render();toast('Đã lưu thông tin')},
+ taxFiled(){const sh=topSheet();saveTaxDraft(sh);const T=taxCfg();T.filed=Object.assign({},T.filed,{[sh.params.year]:todayISO()});S.settings.tax=T;persist('s');render();toast('Đã ghi nhận. App thôi nhắc năm '+sh.params.year)},
+ taxUnfile(){const sh=topSheet();const T=taxCfg();T.filed=Object.assign({},T.filed);delete T.filed[sh.params.year];S.settings.tax=T;persist('s');render()},
+ exportTax(){const sh=topSheet();saveTaxDraft(sh);exportS1a(sh.params.year)},
+ openResidence(){push('residence',{all:0},{})},
+ resFilter(el){topSheet().params.all=+el.dataset.v;render()},
+ openRes(el){const p=P();const i=+el.dataset.i;const x=resTarget(p,el.dataset.rid,i);if(x)push('resForm',{rid:el.dataset.rid,i},Object.assign({lt:'',tt:'',end:''},x.res||{}))},
+ resToday(el){const d=topSheet().draft;d[el.dataset.f]=todayISO();if(el.dataset.f==='tt'&&!d.end)d.end=addDays(addMonth(todayISO().slice(0,7),24)+'-'+pad(Math.min(+todayISO().slice(8),daysInMonth(addMonth(todayISO().slice(0,7),24)))),-1);render()},
+ saveRes(){const sh=topSheet();const d=sh.draft;const p=P();const x=resTarget(p,sh.params.rid,sh.params.i);if(!x){pop();return}
+  if(d.end&&d.tt&&d.end<d.tt){toast('Hạn tạm trú phải sau ngày đăng ký');return}x.res={lt:d.lt||'',tt:d.tt||'',end:d.tt?d.end||'':''};persist('p',p.id);pop();toast('Đã lưu')},
+ resAll(){const p=P();const n=resTodo(p);ask('Đánh dấu tất cả?',`Ghi nhận ${n} người đã đăng ký tạm trú, không ghi hạn. Chỉ dùng khi bạn đã thật sự khai báo cho họ.`,'Đánh dấu',()=>{for(const x of residents(p)){if(!resState(x.res).todo)continue;const t=resTarget(p,x.room.id,x.i);t.res={lt:x.res.lt||'',tt:x.res.tt||todayISO(),end:''}}persist('p',p.id);render();toast('Đã ghi nhận')})}
+});
+function taxDraft(y){const T=taxCfg();const o=(taxProps()[0]||{}).owner||{};return{name:T.name||o.name||'',mst:T.mst||'',address:T.address||o.address||'',other:T.other[y]||null}}
+function saveTaxDraft(sh){const d=sh.draft;const T=taxCfg();T.name=(d.name||'').trim();T.mst=(d.mst||'').trim();T.address=(d.address||'').trim();T.other=Object.assign({},T.other,{[sh.params.year]:Math.max(0,d.other||0)});S.settings.tax=T;persist('s')}
+
+/* =========================== thu tiền từng lần, biên nhận =========================== */
+// r.pays = [{id, at, amount, method:'cash'|'bank'|'', note}]. r.paid luôn bằng tổng các lần thu, nên phần tính nợ không đổi.
+// Hóa đơn cũ chỉ có r.paid: coi là một lần thu không rõ hình thức.
+const PAY_METHOD={cash:'Tiền mặt',bank:'Chuyển khoản','':'Không rõ hình thức'};
+function paysOf(r){if(Array.isArray(r.pays))return r.pays;return r.paid>0?[{id:'cu',at:r.paidAt||'',amount:r.paid,method:'',note:''}]:[]}
+function setPays(r,list){r.pays=list;r.paid=list.reduce((a,x)=>a+(x.amount||0),0);const d=list.map(x=>x.at).filter(Boolean).sort();r.paidAt=d.length?d[d.length-1]:null}
+function addPay(pid,month,key,x){const r=rowOf(pid,month,key);if(!r)return null;const pay={id:uid6(),at:x.at||todayISO(),amount:Math.round(x.amount),method:x.method||'cash',note:x.note||''};setPays(r,[...paysOf(r),pay]);persist('b',billKey(pid,month));return pay}
+function paysHTML(r){const l=paysOf(r);if(!l.length)return'';
+  return`<div class="pays">${l.map(x=>`<div class="pay"><span class="grow"><b class="tnum">${money(x.amount)}</b><span>${x.at?dmy(x.at)+' · ':''}${PAY_METHOD[x.method]||PAY_METHOD['']}${x.note?' · '+esc(x.note):''}</span></span><button class="btn sm" data-act="openReceipt" data-id="${esc(x.id)}">${ic('receipt',16)}Biên nhận</button><button class="iconbtn" data-act="delPay" data-id="${esc(x.id)}" aria-label="Xóa lần thu ${money(x.amount)}">${ic('x',18)}</button></div>`).join('')}</div>`}
+function payStats(pid,month){const o={cash:0,bank:0,'':0};for(const [,r] of rowsSorted(pid,month))for(const x of paysOf(r))o[x.method in o?x.method:'']+=x.amount||0;return o}
+
+async function receiptCanvas(pid,month,key,id){
+  try{await Promise.all([document.fonts.load('400 24px "Be Vietnam Pro"'),document.fonts.load('700 24px "Be Vietnam Pro"'),document.fonts.load('600 24px "IBM Plex Mono"')])}catch(e){}
+  const p=S.props[pid],r=rowOf(pid,month,key),c=rowCalc(pid,month,key);const l=paysOf(r);const i=l.findIndex(x=>x.id===id);const pay=l[i];if(!pay)throw new Error('không có lần thu này');
+  const upto=l.slice(0,i+1).reduce((a,x)=>a+x.amount,0);const remain=c.complete?c.total-upto:null;
+  const W=1080,PX=72;const cv=document.createElement('canvas');cv.width=W;cv.height=1500;const x=cv.getContext('2d');
+  const FB='"Be Vietnam Pro", system-ui, sans-serif',FM='"IBM Plex Mono", ui-monospace, monospace';const F=(w,z,f=FB)=>`${w} ${z}px ${f}`;const C={ink:'#13211D',muted:'#5B6D67',line:'#D3DDD8',acc:'#0E6B5F',soft:'#EAF4F1',bad:'#B42318',ok:'#1C7A4B'};
+  x.fillStyle='#fff';x.fillRect(0,0,W,1500);x.fillStyle=C.acc;x.fillRect(0,0,W,176);x.fillStyle='#fff';x.font=F(700,46);x.fillText(p.name,PX,92,W-2*PX);x.font=F(400,26);x.globalAlpha=.85;x.fillText(p.address||'',PX,136,W-2*PX);x.globalAlpha=1;
+  let y=252;x.fillStyle=C.acc;x.font=F(700,30);x.fillText('BIÊN NHẬN THU TIỀN',PX,y);x.textAlign='right';x.fillStyle=C.muted;x.font=F(600,24,FM);x.fillText(`BN-${month.replace('-','')}-${ascii(r.roomNo).replace(/\s/g,'')}-${i+1}`,W-PX,y);x.textAlign='left';
+  y+=36;x.fillStyle=C.soft;x.fillRect(PX-24,y,W-2*PX+48,190);x.fillStyle=C.muted;x.font=F(500,26);x.fillText('Số tiền đã nhận',PX,y+52);x.fillStyle=C.acc;x.font=F(700,64);x.fillText(money(pay.amount),PX,y+124);x.fillStyle=C.ink;x.font=F(400,25);x.fillText(`Bằng chữ: ${readVN(pay.amount)}`,PX,y+166,W-2*PX);y+=190;
+  const line=(a,b,col)=>{y+=62;x.fillStyle=C.muted;x.font=F(400,27);x.fillText(a,PX,y);x.textAlign='right';x.fillStyle=col||C.ink;x.font=F(600,28);x.fillText(b,W-PX,y,W-2*PX-330);x.textAlign='left';x.setLineDash([6,6]);x.strokeStyle=C.line;x.beginPath();x.moveTo(PX,y+22);x.lineTo(W-PX,y+22);x.stroke();x.setLineDash([])};
+  line('Người nộp',`${r.tenantName} · phòng ${r.roomNo}`);line('Ngày nhận',pay.at?dmy(pay.at):'—');line('Hình thức',PAY_METHOD[pay.method]||PAY_METHOD['']);line('Nội dung',`Tiền phòng ${monthLabel(month).toLowerCase()}${pay.note?' – '+pay.note:''}`);
+  if(c.complete){line('Tổng hóa đơn',money(c.total));if(l.length>1)line('Đã nộp tới lần này',money(upto));line(remain>0.5?'Còn phải nộp':remain<-0.5?'Nộp dư':'Tình trạng',remain>0.5?money(remain):remain<-0.5?money(-remain):'Đã nộp đủ',remain>0.5?C.bad:C.ok)}
+  y+=80;x.textAlign='center';x.fillStyle=C.ink;x.font=F(600,27);x.fillText('Người nhận tiền',W-PX-170,y);x.font=F(600,28);x.fillText(p.owner.name||'',W-PX-170,y+70,340);x.textAlign='left';if(p.owner.phone){x.fillStyle=C.muted;x.font=F(400,24);x.fillText('Liên hệ: '+p.owner.phone,PX,y+70)}
+  y+=120;x.strokeStyle=C.line;x.beginPath();x.moveTo(PX,y);x.lineTo(W-PX,y);x.stroke();y+=40;x.fillStyle=C.muted;x.font=F(400,21);x.fillText(`Lập ngày ${dmy(todayISO())} · Sổ Trọ`,PX,y);
+  const out=document.createElement('canvas');out.width=W;out.height=y+44;const o=out.getContext('2d');o.fillStyle='#fff';o.fillRect(0,0,W,out.height);o.drawImage(cv,0,0);return out;
+}
+
+/* =========================== gửi ảnh hóa đơn, biên nhận, sao kê; nhắc nợ =========================== */
+// Một "ảnh gửi đi": cách vẽ, tên tệp, lời nhắn kèm theo.
+function imageJob(q){
+  if(q.kind==='statement'){const room=S.props[q.pid].rooms.find(x=>x.id===q.rid);return{draw:()=>statementCanvas(q.pid,q.rid),file:`SaoKe_P${slug(room.no)}_${todayISO()}.png`,text:`Sao kê tiền phòng ${room.no}, ${S.props[q.pid].name}`}}
+  const r=rowOf(q.pid,q.month,q.key);
+  if(q.kind==='receipt')return{draw:()=>receiptCanvas(q.pid,q.month,q.key,q.id),file:`BienNhan_P${slug(r.roomNo)}_${q.month}.png`,text:`Biên nhận tiền phòng ${r.roomNo}, ${monthLabel(q.month).toLowerCase()}`};
+  return{draw:()=>invoiceCanvas(q.pid,q.month,q.key),file:`HoaDon_P${slug(r.roomNo)}_${q.month}.png`,text:q.remind?remindText(q.pid,q.month,q.key):billText(q.pid,q.month,q.key)};
+}
+const toPng=cv=>new Promise((res,rej)=>cv.toBlob(b=>b?res(b):rej(new Error('blob')),'image/png'));
+function canShare(){if(window.SoTroAndroid)return!!SoTroAndroid.shareFile;try{return!!(navigator.canShare&&navigator.canShare({files:[new File([new Blob(['x'])],'a.png',{type:'image/png'})]}))}catch(e){return false}}
+// Mở bảng chia sẻ của điện thoại (Zalo, Messenger…). Phải gọi ngay khi người dùng bấm, ảnh đã vẽ sẵn. Trả về true nếu đã mở/gửi.
+async function shareImage(blob,file,text){
+  lockPause();
+  if(window.SoTroAndroid&&SoTroAndroid.shareFile){try{SoTroAndroid.shareFile(file,'image/png',await blobToBase64(blob),text||'');return true}catch(e){}}
+  if(!window.SoTroAndroid&&canShare()){try{await navigator.share({files:[new File([blob],file,{type:'image/png'})],text:text||undefined});return true}catch(e){if(e&&e.name==='AbortError')return false}}
+  if(!await saveFile(file,blob))return false;if(text)setTimeout(()=>copyText(text,'Đã lưu ảnh và chép lời nhắn. Dán vào Zalo để gửi.'),300);return true;
+}
+const dueISO=(p,month)=>`${addMonth(month,1)}-${pad(clamp(p.dueDay||5,1,28))}`;
+const lateDays=(p,month)=>Math.max(0,daysBetween(dueISO(p,month),todayISO()));
+function remindText(pid,month,key){
+  const p=S.props[pid],r=rowOf(pid,month,key),c=rowCalc(pid,month,key);const bank=BANKS.find(b=>b[0]===p.bank.bin);const late=lateDays(p,month);
+  return[`Chào anh/chị ${r.tenantName}, tiền phòng ${r.roomNo} ${monthLabel(month).toLowerCase()} còn ${money(Math.max(0,c.total-c.paid))}, hạn ${dueDate(p,month)}${late?` (đã quá ${late} ngày)`:''}.`,bank&&p.bank.acct?`Chuyển khoản: ${bank[1]} – ${p.bank.acct} – ${p.bank.holder}\nNội dung: ${payRef(r,month)}`:'','Nếu đã chuyển, anh/chị bỏ qua tin này giúp. Cảm ơn!'].filter(Boolean).join('\n');
+}
+// Các hóa đơn còn phải thu trong tháng (nợ đã cộng sang tháng sau thì nằm ở hóa đơn tháng sau).
+function owing(pid,month){return rowsSorted(pid,month).map(([key,r])=>({key,r,c:rowCalc(pid,month,key)})).filter(x=>x.c.complete&&(x.c.status==='due'||x.c.status==='partial'))}
+function phoneOf(p,r){const room=p.rooms.find(x=>x.id===r.roomId);const t=room&&room.tenant&&room.tenant.id===r.tenantId?room.tenant:null;return t?String(t.phone||'').replace(/\D/g,''):''}
+async function sendLoad(sh){const q=sh.params;const key=q.queue[q.i];q.blob=null;q.url='';
+  try{const b=await toPng(await invoiceCanvas(q.pid,q.month,key));if(q.queue[q.i]!==key)return;q.blob=b;q.url=URL.createObjectURL(b)}catch(e){q.err='Không tạo được ảnh hóa đơn'}
+  if(topSheet()===sh)render()}
+function sendNext(sh,sent){const q=sh.params;if(q.url)URL.revokeObjectURL(q.url);if(sent)q.sent++;q.i++;if(q.i>=q.queue.length){pop();toast(q.sent?`Đã gửi ${q.sent} phòng`:'Đã xem hết danh sách');return}sh.scroll=0;q.url='';q.blob=null;render();sendLoad(sh)}
+
+Object.assign(SHEETS,{
+ payForm(sh){const {pid,month,key}=sh.params;const r=rowOf(pid,month,key);const c=rowCalc(pid,month,key);const d=sh.draft;
+  return{title:`Thu tiền P.${esc(r.roomNo)}`,body:`<p class="small muted">${esc(r.tenantName)} · ${monthLabel(month).toLowerCase()} · còn phải thu <b style="color:var(--ink)">${money(Math.max(0,c.total-c.paid))}</b></p>
+   <div class="group">${fld('Số tiền nhận','amount',d.amount,{type:'number',mode:'numeric',sfx:'đ',req:1})}<div class="fld"><span class="fl">Hình thức</span>${seg('method',d.method,[['cash','Tiền mặt'],['bank','Chuyển khoản']])}</div><div class="fgrid">${fld('Ngày nhận','at',d.at,{type:'date'})}${fld('Ghi chú','note',d.note,{ph:'Không bắt buộc'})}</div></div>`,
+   foot:`<button class="btn" data-act="back">Hủy</button><button class="btn pri" data-act="savePay">${ic('check',18)}Ghi nhận</button>`}},
+ collect(sh){const {pid,month}=sh.params;const p=S.props[pid];const l=owing(pid,month);const all=rowsSorted(pid,month);const open=all.filter(([k])=>!rowCalc(pid,month,k).complete).length;const sum=l.reduce((a,x)=>a+x.c.remain,0);const late=lateDays(p,month);const un=l.filter(x=>!x.r.sentAt);
+  return{title:`Gửi hóa đơn · ${monthLabel(month)}`,body:`<div class="card"><div class="kpis" style="margin-top:0;grid-template-columns:1fr 1fr"><div class="kpi"><small>${l.length} phòng chưa đóng đủ</small><b class="${sum?'bad':''}">${money(sum)}</b></div><div class="kpi"><small>Hạn đóng ${dueDate(p,month)}</small><b>${late?`Quá ${late} ngày`:'Chưa tới hạn'}</b></div></div></div>
+   ${open?`<div class="banner" style="margin:0">${ic('alert',18)}<span>${open} phòng chưa chốt số điện nước nên chưa gửi được.</span></div>`:''}
+   ${l.length?`<div class="btns">${un.length&&un.length<l.length?`<button class="btn pri" data-act="sendRun" data-k="new">${ic('msg',18)}Gửi ${un.length} phòng chưa gửi</button>`:''}<button class="btn ${un.length&&un.length<l.length?'':'pri'}" data-act="sendRun" data-k="all">${ic('msg',18)}${late?'Nhắc':'Gửi'} lần lượt ${l.length} phòng</button></div>
+    <div class="list">${l.map(x=>`<div class="li" style="gap:10px"><span class="plate">${esc(x.r.roomNo)}</span><span class="grow"><b>${money(x.c.remain)}</b><span>${esc(x.r.tenantName)}${x.r.sentAt?` · đã gửi ${dmy(x.r.sentAt).slice(0,5)}`:' · chưa gửi'}</span></span><button class="btn sm" data-act="collectPay" data-key="${esc(x.key)}">Thu</button><button class="btn sm pri" data-act="sendRun" data-key="${esc(x.key)}">Gửi</button></div>`).join('')}</div>`
+    :`<p class="muted" style="text-align:center;padding:24px 0">${all.length?(open?'Các phòng đã chốt số đều đóng đủ.':'Tất cả phòng đã đóng đủ tiền.'):'Tháng này chưa có hóa đơn.'}</p>`}`}},
+ sendRun(sh){const q=sh.params;const p=S.props[q.pid];const key=q.queue[q.i];const r=rowOf(q.pid,q.month,key);if(!r)return{title:'Gửi hóa đơn',body:'<p class="muted">Hóa đơn đã bị xóa.</p>'};const c=rowCalc(q.pid,q.month,key);const ph=phoneOf(p,r);const text=q.kind==='remind'?remindText(q.pid,q.month,key):billText(q.pid,q.month,key);
+  return{title:`P.${esc(r.roomNo)} · ${q.queue.length>1?`${q.i+1}/${q.queue.length}`:'gửi hóa đơn'}`,body:`<div class="row"><div class="grow"><b>${esc(r.tenantName)}</b><p class="small muted">Còn ${money(c.remain)}${r.sentAt?` · gửi lần trước ${dmy(r.sentAt)}`:''}</p></div>${ph?`<a class="btn sm" style="text-decoration:none;color:inherit" target="_blank" rel="noopener" href="https://zalo.me/${ph}">${ic('msg',16)}Mở Zalo</a>`:''}</div>
+   <div class="fld"><span class="fl">Lời nhắn kèm ảnh</span>${`<div class="seg" role="group"><button type="button" class="${q.kind==='bill'?'on':''}" data-act="sendKind" data-v="bill">Hóa đơn chi tiết</button><button type="button" class="${q.kind==='remind'?'on':''}" data-act="sendKind" data-v="remind">Nhắc đóng tiền</button></div>`}</div>
+   <div class="msgbox">${esc(text)}</div><button class="btn sm" data-act="sendCopy">${ic('copy',16)}Chép lời nhắn</button>
+   ${q.err?`<div class="banner" style="margin:0">${ic('alert',18)}<span>${esc(q.err)}</span></div>`:q.url?`<img class="invimg" src="${q.url}" alt="Hóa đơn phòng ${esc(r.roomNo)}">`:'<p class="muted" style="text-align:center;padding:30px 0">Đang tạo ảnh hóa đơn…</p>'}`,
+   foot:`${q.queue.length>1?`<button class="btn" data-act="sendSkip">Bỏ qua</button>`:''}<button class="btn pri" data-act="sendNow" ${q.blob?'':'disabled'}>${ic('msg',18)}${canShare()?(q.queue.length>1?'Gửi, tiếp':'Gửi qua Zalo…'):'Lưu ảnh, chép tin'}</button>`}}
+});
+Object.assign(A,{
+ payQuick(el){const {pid,month,key}=topSheet().params;const c=rowCalc(pid,month,key);if(!c.complete){toast('Nhập đủ chỉ số trước khi thu');return}if(c.remain<=0.5){toast('Hóa đơn này đã thu đủ');return}
+  addPay(pid,month,key,{amount:c.remain,method:el.dataset.m});render();toast(`Đã thu đủ ${money(c.remain)}, ${PAY_METHOD[el.dataset.m].toLowerCase()}`)},
+ openPay(){const {pid,month,key}=topSheet().params;const c=rowCalc(pid,month,key);if(!c.complete){toast('Nhập đủ chỉ số trước khi thu');return}push('payForm',{pid,month,key},{amount:Math.max(0,Math.round(c.remain))||null,method:'cash',at:todayISO(),note:''})},
+ collectPay(el){const {pid,month}=topSheet().params;const c=rowCalc(pid,month,el.dataset.key);push('payForm',{pid,month,key:el.dataset.key},{amount:Math.max(0,Math.round(c.remain))||null,method:'bank',at:todayISO(),note:''})},
+ savePay(){const sh=topSheet();const d=sh.draft;if(!(d.amount>0)){toast('Nhập số tiền nhận');focusId('f-amount');return}const {pid,month,key}=sh.params;addPay(pid,month,key,d);const c=rowCalc(pid,month,key);pop();toast(c.remain>0.5?`Đã ghi ${money(d.amount)}, còn ${money(c.remain)}`:`Đã ghi ${money(d.amount)}, phòng đã đóng đủ`)},
+ delPay(el){const {pid,month,key}=topSheet().params;const r=rowOf(pid,month,key);const x=paysOf(r).find(y=>y.id===el.dataset.id);if(!x)return;ask('Xóa lần thu này?',`${money(x.amount)}${x.at?' ngày '+dmy(x.at):''}. Số còn phải thu sẽ tăng lại.`,'Xóa',()=>{setPays(r,paysOf(r).filter(y=>y.id!==x.id));persist('b',billKey(pid,month));render();toast('Đã xóa lần thu')},true)},
+ openReceipt(el){const {pid,month,key}=topSheet().params;push('image',{kind:'receipt',pid,month,key,id:el.dataset.id})},
+ openCollect(el){push('collect',{pid:P().id,month:(el&&el.dataset.m)||ui.month},{})},
+ sendRun(el){const {pid,month}=topSheet().params;const l=owing(pid,month);const queue=el.dataset.key?[el.dataset.key]:l.filter(x=>el.dataset.k!=='new'||!x.r.sentAt).map(x=>x.key);if(!queue.length)return;
+  push('sendRun',{pid,month,queue,i:0,sent:0,kind:lateDays(S.props[pid],month)?'remind':'bill',url:'',blob:null},{});sendLoad(topSheet())},
+ sendKind(el){topSheet().params.kind=el.dataset.v;render()},
+ sendCopy(){const q=topSheet().params;const k=q.queue[q.i];copyText(q.kind==='remind'?remindText(q.pid,q.month,k):billText(q.pid,q.month,k),'Đã chép lời nhắn')},
+ sendSkip(){sendNext(topSheet(),false)},
+ async sendNow(){const sh=topSheet();const q=sh.params;const k=q.queue[q.i];if(!q.blob||q.busy)return;q.busy=true;const j=imageJob({pid:q.pid,month:q.month,key:k,remind:q.kind==='remind'});
+  const ok=await shareImage(q.blob,j.file,j.text);q.busy=false;if(!ok)return;const r=rowOf(q.pid,q.month,k);if(r){r.sentAt=todayISO();persist('b',billKey(q.pid,q.month))}if(topSheet()===sh)sendNext(sh,true)},
+ async shareImg(){const sh=topSheet();const q=sh.params;if(!q.blob){toast('Ảnh đang được tạo, chờ chút…');return}const j=imageJob(q);const ok=await shareImage(q.blob,j.file,j.text);
+  if(ok&&!q.kind){const r=rowOf(q.pid,q.month,q.key);if(r){r.sentAt=todayISO();persist('b',billKey(q.pid,q.month))}}}
+});
+
+/* =========================== khóa app bằng mã PIN =========================== */
+// Khóa màn hình: chặn người cầm máy xem thông tin người thuê. Dữ liệu trong máy KHÔNG được mã hóa.
+// Chỉ lưu bản băm PBKDF2 của mã PIN và mã cứu hộ, để trong localStorage riêng, không vào tệp sao lưu.
+const LS_LOCK='sotro.lock.v1';
+const LOCK_DELAYS=[[0,'Ngay khi rời app'],[1,'Sau 1 phút'],[5,'Sau 5 phút'],[15,'Sau 15 phút']];
+let locked=false,pinBuf='',pinBusy=false,pinMsg='',hiddenAt=0,pauseUntil=0,pinRescue=false,pinTimer=null;
+const lockCfg=()=>{const c=lsGet(LS_LOCK);return c&&c.hash&&c.salt?c:null};
+const lockOK=()=>!window.claude&&!!(window.crypto&&crypto.subtle);
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+async function pinHash(text,salt){
+  const enc=new TextEncoder();const k=await crypto.subtle.importKey('raw',enc.encode(text),'PBKDF2',false,['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc.encode(salt),iterations:200000},k,256));
+}
+// Chụp ảnh, chọn tệp, chia sẻ đều đưa app ra nền: tạm hoãn khóa 5 phút cho lần đó.
+function lockPause(){pauseUntil=Date.now()+5*60000}
+function lockBoot(){
+  if(!lockCfg()||!lockOK())return;lockNow();
+}
+function lockNow(){locked=true;pinBuf='';pinMsg='';pinRescue=false;coverOff();lockRender()}
+function lockEl(){return document.getElementById('lock')}
+function lockInert(v){for(const id of ['app','sheets']){const e=document.getElementById(id);if(e)e.inert=v}}
+function coverOn(){const e=lockEl();if(e&&!locked){e.hidden=false;e.innerHTML='<div class="lock-in"><div class="plate" style="font-size:20px;padding:8px 14px">Sổ Trọ</div></div>'}}
+function coverOff(){const e=lockEl();if(e&&!locked){e.hidden=true;e.innerHTML=''}}
+function lockWait(){const c=lockCfg();return c&&c.until>Date.now()?Math.ceil((c.until-Date.now())/1000):0}
+function lockRender(){
+  const e=lockEl();if(!e)return;lockInert(locked);if(!locked){e.hidden=true;e.innerHTML='';return}
+  const c=lockCfg();if(!c){locked=false;return lockRender()}
+  const w=lockWait();clearTimeout(pinTimer);if(w)pinTimer=setTimeout(()=>{if(!lockWait())pinMsg='';lockRender()},1000);e.hidden=false;
+  if(pinRescue){e.innerHTML=`<div class="lock-in"><div class="plate" style="font-size:20px;padding:8px 14px">Sổ Trọ</div><p>Nhập mã cứu hộ đã lưu khi đặt mã PIN</p><input type="text" id="rescue" autocomplete="off" autocapitalize="characters" placeholder="XXXXX-XXXXX" style="max-width:260px;text-align:center;font-family:var(--f-mono)"><p class="lock-msg" role="alert">${esc(w?`Chờ ${w} giây rồi thử lại`:pinMsg)}</p><button class="btn pri" data-act="rescueGo" ${w?'disabled':''}>Mở khóa</button><button class="btn sm" data-act="rescueBack">Quay lại nhập PIN</button><p class="small muted" style="max-width:300px">Mất cả mã cứu hộ: xóa dữ liệu của app trong cài đặt điện thoại (hoặc dữ liệu trang web trong trình duyệt), rồi khôi phục từ bản sao lưu Google Drive hoặc tệp.</p></div>`;return}
+  e.innerHTML=`<div class="lock-in"><div class="plate" style="font-size:20px;padding:8px 14px">Sổ Trọ</div><p>Nhập mã PIN</p><div class="dots" aria-label="Đã nhập ${pinBuf.length} trên ${c.len} số">${Array.from({length:c.len},(_,i)=>`<i class="${i<pinBuf.length?'on':''}"></i>`).join('')}</div><p class="lock-msg" role="alert">${esc(w?`Sai nhiều lần. Chờ ${w} giây rồi thử lại`:pinMsg)}</p>
+   <div class="pad">${['1','2','3','4','5','6','7','8','9','','0','x'].map(k=>k===''?'<span></span>':`<button data-act="pinKey" data-k="${k}" ${w?'disabled':''} aria-label="${k==='x'?'Xóa một số':k}">${k==='x'?ic('left',24):k}</button>`).join('')}</div><button class="btn sm" data-act="rescueOpen">Quên mã PIN</button></div>`;
+}
+function lockFail(msg){const c=lockCfg();c.fails=(c.fails||0)+1;if(c.fails>=5)c.until=Date.now()+Math.min(900,30*2**(c.fails-5))*1000;lsSet(LS_LOCK,c);pinMsg=msg;pinBuf='';lockRender()}
+function unlock(){const c=lockCfg();if(c){c.fails=0;c.until=0;lsSet(LS_LOCK,c)}locked=false;pinBuf='';pinMsg='';lockRender()}
+async function pinPress(k){
+  if(!locked||pinRescue||pinBusy||lockWait())return;const c=lockCfg();
+  if(k==='x'){pinBuf=pinBuf.slice(0,-1);lockRender();return}if(pinBuf.length>=c.len)return;pinBuf+=k;pinMsg='';lockRender();if(pinBuf.length<c.len)return;
+  pinBusy=true;let ok=false;try{ok=await pinHash(pinBuf,c.salt)===c.hash}catch(e){}pinBusy=false;ok?unlock():lockFail('Mã PIN không đúng');
+}
+document.addEventListener('visibilitychange',()=>{
+  if(!lockCfg()||!lockOK())return;
+  if(document.visibilityState==='hidden'){hiddenAt=Date.now();coverOn();return}
+  const c=lockCfg();const now=Date.now();const away=now-(hiddenAt||now);const paused=now<pauseUntil;pauseUntil=0;
+  if(!locked&&hiddenAt&&!paused&&away>=(c.delay||0)*60000)lockNow();else coverOff();hiddenAt=0});
+document.addEventListener('click',e=>{const t=e.target;if(t&&t.matches&&t.matches('input[type=file]'))lockPause()},true);
+document.addEventListener('keydown',e=>{if(!locked)return;if(pinRescue){if(e.key==='Enter')A.rescueGo();return}if(/^\d$/.test(e.key)){e.preventDefault();pinPress(e.key)}else if(e.key==='Backspace'){e.preventDefault();pinPress('x')}});
+
+Object.assign(SHEETS,{
+ lockSet(sh){const c=lockCfg();const d=sh.draft;const change=!c||sh.params.change;const pin=(l,k)=>fld(l,k,d[k],{type:'password',mode:'numeric',full:1});
+  return{title:'Khóa app bằng mã PIN',body:`${c&&!sh.params.change?`<div class="banner" style="margin:0;background:var(--ok-soft);color:var(--ok)">${ic('check',18)}<span>Đang khóa bằng mã PIN ${c.len} số.</span></div>`:'<p>Người khác cầm máy của bạn sẽ không xem được CCCD, số điện thoại người thuê và tiền phòng.</p>'}
+   ${c?`<div class="group">${pin('Mã PIN hiện tại','cur')}</div>`:''}
+   ${change?`<div class="group">${pin('Mã PIN mới, 4 đến 6 số','p1')}${pin('Nhập lại mã PIN mới','p2')}</div>`:''}
+   ${sel('Khóa lại','delay',d.delay,LOCK_DELAYS,{full:1})}
+   ${c&&!sh.params.change?`<div class="btns"><button class="btn" data-act="lockChange">Đổi mã PIN</button><button class="btn danger" data-act="lockOff">Tắt khóa</button></div>`:''}
+   <p class="small muted">Đây là khóa màn hình của app, không mã hóa dữ liệu trong máy. Hãy khóa cả điện thoại và giữ kỹ tệp sao lưu.</p>`,
+   foot:`<button class="btn" data-act="back">Hủy</button><button class="btn pri" data-act="lockSave">${c&&!sh.params.change?'Lưu':'Đặt mã PIN'}</button>`}},
+ lockCode(sh){const code=fmtCode(sh.params.code);return{title:'Mã cứu hộ',body:`<p><b>Cất mã này ở nơi khác điện thoại</b>, ví dụ gửi vào Zalo › Cloud của tôi. Đây là cách duy nhất mở app khi quên mã PIN mà không mất dữ liệu.</p><div class="code">${code}</div><button class="btn block" data-act="copy" data-text="Mã cứu hộ app Sổ Trọ: ${code}">${ic('copy',18)}Chép mã cứu hộ</button><p class="small muted">Mã chỉ hiện một lần. Đổi mã PIN sẽ tạo mã cứu hộ mới.</p>`,foot:`<button class="btn pri" data-act="back">Tôi đã cất mã</button>`}}
+});
+async function lockCheckCur(d){const c=lockCfg();if(!c)return true;const w=lockWait();if(w){toast(`Sai nhiều lần, chờ ${w} giây`);return false}
+  if(await pinHash(String(d.cur||''),c.salt)===c.hash){c.fails=0;lsSet(LS_LOCK,c);return true}
+  c.fails=(c.fails||0)+1;if(c.fails>=5)c.until=Date.now()+Math.min(900,30*2**(c.fails-5))*1000;lsSet(LS_LOCK,c);toast('Mã PIN hiện tại không đúng');focusId('f-cur');return false}
+Object.assign(A,{
+ pinKey(el){pinPress(el.dataset.k)},
+ rescueOpen(){pinRescue=true;pinMsg='';lockRender();focusId('rescue')},
+ rescueBack(){pinRescue=false;pinMsg='';lockRender()},
+ async rescueGo(){const c=lockCfg();const v=normCode((document.getElementById('rescue')||{}).value);if(!v||pinBusy||lockWait())return;pinBusy=true;let ok=false;try{ok=await pinHash(v,c.salt)===c.rescue}catch(e){}pinBusy=false;
+  if(!ok){lockFail('Mã cứu hộ không đúng');return}lsSet(LS_LOCK,null);locked=false;pinRescue=false;lockRender();render();toast('Đã mở khóa và tắt mã PIN cũ. Đặt mã mới trong Thiết lập.')},
+ openLock(){const c=lockCfg();push('lockSet',{},{cur:'',p1:'',p2:'',delay:c?c.delay:1})},
+ lockChange(){topSheet().params.change=1;render()},
+ async lockSave(){const sh=topSheet();const d=sh.draft;const c=lockCfg();const change=!c||sh.params.change;
+  if(change&&!/^\d{4,6}$/.test(d.p1||'')){toast('Mã PIN gồm 4 đến 6 chữ số');focusId('f-p1');return}if(change&&d.p1!==d.p2){toast('Hai lần nhập chưa giống nhau');focusId('f-p2');return}
+  if(!await lockCheckCur(d))return;const delay=+d.delay||0;
+  if(!change){lsSet(LS_LOCK,Object.assign(lockCfg(),{delay}));pop();toast('Đã lưu');return}
+  const salt=newToken()+newToken(),code=newToken();lsSet(LS_LOCK,{salt,len:d.p1.length,hash:await pinHash(d.p1,salt),rescue:await pinHash(code,salt),delay,fails:0,until:0});
+  if(!lockCfg()){toast('Máy này không lưu được mã PIN');return}ui.sheets.pop();push('lockCode',{code})},
+ async lockOff(){const sh=topSheet();if(!await lockCheckCur(sh.draft))return;lsSet(LS_LOCK,null);pop();toast('Đã tắt khóa app')}
 });
 
 /* =========================== sao lưu: nhắc nhở, Google Drive, tự sao lưu trên Android =========================== */
@@ -2556,12 +2960,13 @@ function androidVersion(){try{return window.SoTroAndroid&&SoTroAndroid.appVersio
 Object.assign(A,{checkUpdate(){try{SoTroAndroid.checkUpdate()}catch(e){toast('Bản app này chưa có bộ cập nhật, hãy tải bản mới trên GitHub')}}});
 // Nút Quay lại của Android: đóng lớp trên cùng, rồi về trang chủ; trả false thì app thoát.
 window.sotroAndroid={
-  back(){if(ui.sheets.length){pop();return true}if(ui.tab!=='home'){ui.tab='home';render();window.scrollTo(0,0);return true}return false},
+  back(){if(locked)return false;if(ui.sheets.length){pop();return true}if(ui.tab!=='home'){ui.tab='home';render();window.scrollTo(0,0);return true}return false},
   flush:flushNow
 };
 
 /* =========================== toast & boot =========================== */
 let toastT=null;
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{t.hidden=true},3200)}
+lockBoot();
 boot();
 </script>

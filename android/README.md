@@ -21,6 +21,7 @@ Cần Android 8.0 trở lên.
 | Lưu dữ liệu | Trong app trên máy đó | Trong Safari trên máy đó |
 | Xuất Excel, ảnh hóa đơn, Word, sao lưu | Lưu vào **Tải xuống › SoTro**, có nút **Chia sẻ** (gửi Zalo, Messenger…) và **Mở** | Tải về qua Safari |
 | Ảnh đồng hồ | Nút ảnh trên từng dòng cho chọn Máy ảnh hoặc ảnh có sẵn; *Chốt số bằng ảnh* chọn được nhiều ảnh một lúc | Giống vậy (Chụp ảnh hoặc Thư viện ảnh) |
+| Gửi hóa đơn, biên nhận | Mở thẳng bảng chia sẻ (Zalo, Messenger…), lời nhắn được chép sẵn để dán | Mở bảng chia sẻ của iPhone |
 | Sao lưu kèm ảnh (.zip) | Có | Có |
 | Tự sao lưu Google Drive | Có | Có |
 | Tự lưu bản sao mỗi ngày vào máy | Có, *Tải xuống › SoTro › SaoLuuTuDong*, còn lại sau khi gỡ app | Không |
@@ -36,7 +37,7 @@ android/
   app/build.gradle.kts      Cấu hình app; tác vụ prepareWebAssets chép index.html và tải sẵn thư viện, phông chữ
   app/src/main/java/.../
     MainActivity.kt         WebView, chọn tệp, chụp ảnh, nút Quay lại, mở liên kết ngoài (Google Calendar…)
-    AndroidBridge.kt        window.SoTroAndroid: lưu tệp vào Tải xuống, chia sẻ, chép chữ
+    AndroidBridge.kt        window.SoTroAndroid: lưu tệp vào Tải xuống, chia sẻ ảnh, chép chữ, tự sao lưu
     AppUpdater.kt           Cập nhật từ GitHub Releases: kiểm tra, tải APK, mở trình cài đặt
     OfflineLibs.kt          Trả bản tải sẵn khi trang xin thư viện từ cdnjs hoặc Google Fonts
   keystore/sotro-chung.jks  Khóa ký chung (xem dưới)
