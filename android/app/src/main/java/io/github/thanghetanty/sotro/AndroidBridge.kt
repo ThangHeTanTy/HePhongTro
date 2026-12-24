@@ -59,6 +59,29 @@ class AndroidBridge(private val activity: MainActivity) {
         }
     }
 
+    /** Mở ngay bảng chia sẻ (Zalo, Messenger…) với một ảnh và lời nhắn, không lưu vào Tải xuống. */
+    @JavascriptInterface
+    fun shareFile(filename: String, mime: String, base64: String, text: String) {
+        val bytes = try {
+            Base64.decode(base64, Base64.DEFAULT)
+        } catch (e: IllegalArgumentException) {
+            activity.runOnUiThread { activity.toast("Ảnh bị lỗi, không gửi được") }
+            return
+        }
+        val file = File(File(activity.cacheDir, "shared").apply { mkdirs() }, safeName(filename))
+        file.writeBytes(bytes)
+        val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.files", file)
+        activity.runOnUiThread {
+            // Nhiều app (kể cả Zalo) chỉ nhận ảnh, bỏ phần chữ: chép sẵn lời nhắn để người dùng dán.
+            if (text.isNotBlank()) {
+                val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("Sổ Trọ", text))
+                activity.toast("Đã chép lời nhắn, dán kèm ảnh nếu cần")
+            }
+            share(uri, mime.ifBlank { "image/png" }, text)
+        }
+    }
+
     /** Phiên bản app, hiện trong Thiết lập. */
     @JavascriptInterface
     fun appVersion(): String = activity.updater.currentName
@@ -140,10 +163,11 @@ class AndroidBridge(private val activity: MainActivity) {
         }
     }
 
-    private fun share(uri: Uri, mime: String) {
+    private fun share(uri: Uri, mime: String, text: String = "") {
         val send = Intent(Intent.ACTION_SEND).apply {
             type = mime
             putExtra(Intent.EXTRA_STREAM, uri)
+            if (text.isNotBlank()) putExtra(Intent.EXTRA_TEXT, text)
             clipData = ClipData.newRawUri("", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }

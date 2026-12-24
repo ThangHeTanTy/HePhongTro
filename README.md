@@ -14,6 +14,16 @@
 - **Người thuê:** họ tên, ngày dọn vào, số người, người ở cùng, chỉ số điện và nước lúc vào, tiền cọc, ngày trả phòng (cảnh báo khi sắp tới hạn).
 - **Tính tiền hàng tháng:** chốt số điện, nước giếng, nước máy; tiền rác, wifi, phí khác; nợ chuyển kỳ; tính tiền phòng theo ngày ở tháng đầu.
 - **Tính lại hóa đơn** theo từng phòng hoặc cả khu khi đổi giá, có xem trước chênh lệch.
+- **Giá điện đúng quy định cho người thuê trọ** (Bảng giá dịch vụ › Điện), có biểu giá mới từ 01/11/2026:
+  - *Giá bậc 2* (mặc định): áp giá bậc 101–200 kWh gồm thuế GTGT cho toàn bộ số điện, dùng khi hợp đồng dưới 12 tháng và chưa kê khai đủ số người (Thông tư 60/2025/TT-BCT);
+  - *Bậc thang*: theo số người ở, 4 người một định mức;
+  - *Tự nhập*: cảnh báo khi cao hơn giá bậc 2. Phòng kinh doanh (kiot) có giá điện riêng.
+  - Biểu giá và thuế GTGT sửa được khi Nhà nước đổi giá. Tab Thu chi báo khi tổng tiền điện thu của các phòng cao hơn hóa đơn điện lực.
+- **Sổ doanh thu và thuế:** cộng doanh thu cả năm của mọi khu (tách riêng điện nước thu hộ), so với ngưỡng 1 tỷ đồng, nhắc thông báo doanh thu trước 31/01, xuất sổ mẫu S1a-HKD (Excel).
+- **Lưu trú, tạm trú:** ghi ngày khai báo và hạn tạm trú của từng người, kể cả người ở cùng; nhắc người chưa khai báo và sắp hết hạn.
+- **Thu tiền từng lần:** ngày, số tiền, tiền mặt hay chuyển khoản; ảnh biên nhận cho mỗi lần thu.
+- **Gửi hóa đơn, nhắc nợ:** danh sách phòng chưa đóng đủ, gửi lần lượt ảnh hóa đơn kèm lời nhắn qua Zalo, Messenger bằng bảng chia sẻ của điện thoại; ghi nhớ phòng đã gửi.
+- **Khóa app bằng mã PIN** (ngoài Claude): 4–6 số, có mã cứu hộ, chờ lâu dần khi nhập sai. Chỉ khóa màn hình app, không mã hóa dữ liệu.
 - **Ảnh đồng hồ điện, nước:** chụp ảnh hoặc chọn ảnh có sẵn trong máy cho từng đồng hồ. Ảnh được lưu làm bằng chứng, kèm trong ảnh hóa đơn, xem, lưu về máy hoặc xóa được.
 - **Chốt số bằng ảnh:** đi lần lượt từng phòng (chụp, kiểm số, *Lưu, tiếp*), hoặc chọn một lúc nhiều ảnh đã chụp sẵn để app gán lần lượt theo thứ tự phòng.
 - **Tự đọc số trên ảnh** và điền sẵn vào ô *Chỉ số mới*, bạn so với ảnh rồi bấm lưu. Cách đọc (Thiết lập › Đọc số trên ảnh):
@@ -39,6 +49,7 @@ src/styles.css    Giao diện (sáng và tối)
 src/app.js        Toàn bộ logic: dữ liệu, tính tiền, 3D, xuất tệp, trang người thuê
 src/drive-script.gs  Google Apps Script sao lưu lên Drive của chủ trọ (build.mjs nhúng vào app)
 build.mjs         Gộp src/ thành tệp HTML hoàn chỉnh
+test/             Kiểm tra phần tính tiền, chạy tự động trước khi đóng gói APK
 index.html        Bản đã đóng gói, chạy trực tiếp trên trình duyệt (tạo bởi build.mjs)
 dist/sotro-artifact.html  Bản đã đóng gói để đăng lên Claude (tạo bởi build.mjs)
 docs/nhac-viec.md Nội dung tác vụ nhắc việc hằng ngày trên Claude
@@ -53,6 +64,12 @@ Cần Node.js 18 trở lên để đóng gói (không cần `npm install`).
 
 ```bash
 node build.mjs
+```
+
+Kiểm tra phần tính tiền:
+
+```bash
+node --test test/*.test.mjs
 ```
 
 Sau đó mở `index.html` bằng trình duyệt, hoặc bật GitHub Pages cho nhánh `main` để dùng trên điện thoại (Thêm vào màn hình chính).
@@ -87,7 +104,9 @@ Sửa trong `src/`, chạy `node build.mjs`, rồi đăng lại `dist/sotro-arti
 
 ## Lưu ý
 
-- Mẫu hợp đồng chỉ để tham khảo, không thay cho tư vấn pháp lý. Tờ khai CT01 nên đối chiếu với mẫu tại nơi nộp trước khi in.
+- Mẫu hợp đồng chỉ để tham khảo, không thay cho tư vấn pháp lý.
+- Tờ khai CT01 trong app là mẫu cũ (Thông tư 53/2025). Từ 01/7/2026 biểu mẫu cư trú đã thay theo Thông tư 116/2026/TT-BCA: đăng ký trên VNeID hoặc lấy mẫu mới tại nơi nộp.
+- Giá điện, ngưỡng thuế, mức phạt trong app lấy theo quy định năm 2026. Khi Nhà nước đổi giá điện: thêm biểu giá mới vào đầu `ELEC_TARIFFS` trong `src/app.js`, hoặc sửa ngay trong app ở Bảng giá › Biểu giá điện. Thuế GTGT 8% của điện có hiệu lực đến hết 31/12/2026.
 - Quét thử mã VietQR bằng app ngân hàng trước khi gửi hóa đơn cho người thuê.
 - Mô hình 3D là mô hình khối để hình dung bố trí, không thay bản vẽ thi công.
 - Trên iPhone, hãy dùng app từ biểu tượng ngoài màn hình chính (Thêm vào màn hình chính). Nếu chỉ mở trong tab Safari, Safari có thể xóa dữ liệu và ảnh của trang sau 7 ngày không mở.
